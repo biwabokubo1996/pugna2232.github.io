@@ -4000,9 +4000,16 @@ function hitMonster(m, amount, element, source) {
   const p = state.player;
   const crit = Math.random() < p.crit;
   const vulnerable = m.burnVulnerable?.time > 0 ? 1 + (m.burnVulnerable.amp || 0) : 1;
-  const beforeHp = Math.max(0, m.hp);
-  const dmg = amount * vulnerable * (crit ? p.critMul : 1);
-  m.hp -= dmg;
+  const currentHp = Number(m.hp);
+  if (!Number.isFinite(currentHp)) {
+    m.hp = 0;
+    return;
+  }
+  const beforeHp = Math.max(0, currentHp);
+  const rawDamage = Number(amount) * vulnerable * (crit ? p.critMul : 1);
+  const dmg = Number.isFinite(rawDamage) && rawDamage > 0 ? rawDamage : 0;
+  if (!dmg) return;
+  m.hp = Math.max(0, currentHp - dmg);
   recordDamage(source || element, Math.min(beforeHp, Math.max(0, dmg)));
   if (state.classId === "vampirePrincess" && dmg > 0) {
     p.hp = Math.min(p.maxHp, p.hp + dmg * classLevel() * 0.01);
@@ -6057,27 +6064,13 @@ function updateMonsters(dt) {
       state.monsters.splice(i, 1);
       continue;
     }
-    // A dead monster must be settled before time scaling can raise its max HP.
-    // Otherwise a small growth delta can revive an entity that reached exactly 0 HP.
-    if (m.hp > 0) {
-      if (!m.baseMaxHp) m.baseMaxHp = (m.maxHp || m.hp || 1) / timeGrowth();
-      const grownMax = m.baseMaxHp * timeGrowth();
-      if (grownMax > (m.maxHp || 0)) {
-        m.hp += grownMax - (m.maxHp || 0);
-        m.maxHp = grownMax;
-      }
-    }
-    m.attackMul = m.tag === "typhon" ? 1.25 : 1;
-    if ((m.awaken || 0) > 0) {
-      m.awaken = Math.max(0, m.awaken - dt);
-      m.specialCd = Math.max(m.specialCd || 0, m.awaken + 1.2);
-      m.awakenPulse = (m.awakenPulse || 0) - dt;
-      if (m.awakenPulse <= 0) {
-        m.awakenPulse = 0.45;
-        const progress = 1 - m.awaken / 4.5;
-        addRing(m.x, m.y, m.r * (1.25 + progress * 1.45), "rgba(255,104,42,.78)", 0.42);
-      }
-      continue;
+    // Invalid health from an old save must never create an immortal, empty-bar monster.
+    if (!Number.isFinite(Number(m.hp)) || !Number.isFinite(Number(m.maxHp)) || Number(m.maxHp) <= 0) {
+      m.hp = 0;
+      m.maxHp = Math.max(1, Number(m.maxHp) || 1);
+    } else {
+      m.hp = Number(m.hp);
+      m.maxHp = Number(m.maxHp);
     }
     if (m.hp <= 0) {
       maybeTriggerDeathExplosion(m);
@@ -6101,6 +6094,27 @@ function updateMonsters(dt) {
         }
       }
       state.monsters.splice(i, 1);
+      continue;
+    }
+    // Preserve the remaining-health percentage when difficulty increases. Adding the
+    // entire max-HP delta used to heal nearly-dead monsters at every minute boundary.
+    if (!m.baseMaxHp) m.baseMaxHp = m.maxHp / timeGrowth();
+    const grownMax = m.baseMaxHp * timeGrowth();
+    if (grownMax > m.maxHp) {
+      const healthRatio = clamp(m.hp / m.maxHp, 0, 1);
+      m.maxHp = grownMax;
+      m.hp = grownMax * healthRatio;
+    }
+    m.attackMul = m.tag === "typhon" ? 1.25 : 1;
+    if ((m.awaken || 0) > 0) {
+      m.awaken = Math.max(0, m.awaken - dt);
+      m.specialCd = Math.max(m.specialCd || 0, m.awaken + 1.2);
+      m.awakenPulse = (m.awakenPulse || 0) - dt;
+      if (m.awakenPulse <= 0) {
+        m.awakenPulse = 0.45;
+        const progress = 1 - m.awaken / 4.5;
+        addRing(m.x, m.y, m.r * (1.25 + progress * 1.45), "rgba(255,104,42,.78)", 0.42);
+      }
       continue;
     }
     updateDiseaseStatus(m, dt);
@@ -8569,7 +8583,9 @@ function drawMonster(m) {
   ctx.fillStyle = "rgba(0,0,0,.45)";
   ctx.fillRect(m.x - m.r, m.y - m.r - 9, m.r * 2, 4);
   ctx.fillStyle = m.kind === "boss" ? "#ffcf66" : "#e66f61";
-  ctx.fillRect(m.x - m.r, m.y - m.r - 9, m.r * 2 * Math.max(0, m.hp / m.maxHp), 4);
+  const healthRatio = Number.isFinite(m.hp) && Number.isFinite(m.maxHp) && m.maxHp > 0 ? clamp(m.hp / m.maxHp, 0, 1) : 0;
+  const healthWidth = healthRatio > 0 ? Math.max(1, m.r * 2 * healthRatio) : 0;
+  ctx.fillRect(m.x - m.r, m.y - m.r - 9, healthWidth, 4);
   if (m.kind !== "normal") {
     ctx.fillStyle = "#fff";
     ctx.font = "12px Microsoft YaHei";
