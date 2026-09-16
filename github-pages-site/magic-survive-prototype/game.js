@@ -1310,7 +1310,9 @@ function requestAssetImage(img) {
   if (!img?._assetSrc) return Promise.resolve(img);
   if (img._assetPromise) return img._assetPromise;
   assetMetrics.requested += 1;
-  img.loading = "lazy";
+  // These Image objects are drawn directly to canvas and never enter the DOM.
+  // Native loading="lazy" can therefore postpone them forever. The proxy already
+  // provides demand loading, so assigning src here must start the request at once.
   img.decoding = "async";
   img._assetPromise = new Promise(resolve => {
     let settled = false;

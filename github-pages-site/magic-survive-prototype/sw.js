@@ -1,4 +1,4 @@
-const CACHE_NAME = "elemental-survival-v20260916-monster-health-fix";
+const CACHE_NAME = "elemental-survival-v20260916-canvas-assets-fix";
 const APP_SHELL = ["./", "./index.html", "./styles.css", "./game.js", "./manifest.webmanifest"];
 
 self.addEventListener("install", event => {
