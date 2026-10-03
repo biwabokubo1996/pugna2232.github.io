@@ -1310,7 +1310,8 @@ function requestAssetImage(img) {
   if (!img?._assetSrc) return Promise.resolve(img);
   if (img._assetPromise) return img._assetPromise;
   assetMetrics.requested += 1;
-  img.loading = "lazy";
+  // Canvas images never enter the DOM; the map already requests them on demand.
+  // Native lazy loading would wait forever for a viewport intersection.
   img.decoding = "async";
   img._assetPromise = new Promise(resolve => {
     let settled = false;
@@ -2468,7 +2469,7 @@ function saveGame() {
     followerId: m.followerId || null, followerTier: m.followerTier || 0, followerElement: m.followerElement || null,
     hit: 0, shoot: m.shoot || 0, attackMul: m.attackMul || 1,
     attackCd: m.attackCd || 0, specialCd: m.specialCd || 0,
-    slow: m.slow || 0, poison: m.poison || null, disease: m.disease || null, burn: m.burn || null, blind: m.blind || 0, fear: m.fear || 0, disarm: m.disarm || 0,
+    slow: m.slow || 0, poisonStatus: m.poisonStatus || null, disease: m.disease || null, burn: m.burn || null, blind: m.blind || 0, fear: m.fear || 0, disarm: m.disarm || 0,
     awaken: m.awaken || 0
   });
   const save = {
@@ -2524,6 +2525,7 @@ function clearSave() {
 
 function restoreState(save) {
   const restored = newState(save.classId || "elementMage");
+  const playerDefaults = { ...restored.player };
   restored.running = true;
   restored.paused = false;
   restored.time = save.time || 0;
@@ -2531,9 +2533,16 @@ function restoreState(save) {
   restored.gold = save.gold || 0;
   restored.className = classBook[save.classId]?.name || save.className || restored.className;
   restored.player = { ...restored.player, ...save.player, hitGrace: 1.25 };
+  migratePoisonStatus(restored.player);
+  // JSON writes NaN/Infinity as null. Recover damaged legacy stats without
+  // resetting valid progression or deleting the user's save.
+  for (const [key, fallback] of Object.entries(playerDefaults)) {
+    if (typeof fallback === "number" && !Number.isFinite(restored.player[key])) restored.player[key] = fallback;
+  }
   restored.player.r = Math.max(restored.player.r || 0, Math.round(16 * PLAYER_SIZE_MULT));
   restored.skills = save.skills || restored.skills;
   restored.followers = (save.followers || []).map(f => ({ ...f, hitGrace: 0, t: f.t || rand(0, 1) }));
+  restored.followers.forEach(migratePoisonStatus);
   restored.items = save.items || [];
   restored.gear = save.gear || [];
   restored.artifacts = save.artifacts || [];
@@ -2543,10 +2552,11 @@ function restoreState(save) {
   restored.monsters = (save.monsters || []).map(m => ({
     ...m,
     r: save.version < 2 ? Math.round((m.r || 16) * MONSTER_SIZE_MULT) : (m.r || 16),
-    baseMaxHp: m.baseMaxHp || (m.maxHp || m.hp || 1) / timeGrowth(),
+    baseMaxHp: m.baseMaxHp || (m.maxHp || m.hp || 1) / (1 + Math.floor(restored.time / 60) * 0.1),
     hit: 0,
     charge: null
   }));
+  restored.monsters.forEach(migratePoisonStatus);
   restored.gems = save.gems || [];
   restored.chests = save.chests || [];
   restored.heals = save.heals || [];
@@ -3991,6 +4001,8 @@ function addParticles(x, y, color, count, radius, life) {
 }
 
 function hitMonster(m, amount, element, source) {
+  if (!Number.isFinite(m.hp)) m.hp = 0;
+  if (m.hp <= 0 || !Number.isFinite(amount) || amount <= 0) return;
   if ((m.awaken || 0) > 0) return;
   if (m.tag === "ghost" && element === "physical" && Math.random() < 0.5) {
     addText(localizeText("未命中"), m.x - 16, m.y - 18, "#cfe8ff");
@@ -4002,7 +4014,8 @@ function hitMonster(m, amount, element, source) {
   const vulnerable = m.burnVulnerable?.time > 0 ? 1 + (m.burnVulnerable.amp || 0) : 1;
   const beforeHp = Math.max(0, m.hp);
   const dmg = amount * vulnerable * (crit ? p.critMul : 1);
-  m.hp -= dmg;
+  if (!Number.isFinite(dmg) || dmg <= 0) return;
+  m.hp = Math.max(0, m.hp - dmg);
   recordDamage(source || element, Math.min(beforeHp, Math.max(0, dmg)));
   if (state.classId === "vampirePrincess" && dmg > 0) {
     p.hp = Math.min(p.maxHp, p.hp + dmg * classLevel() * 0.01);
@@ -4526,19 +4539,33 @@ function updateClassInnates(dt) {
   }
 }
 
+function migratePoisonStatus(target) {
+  if (target.poison && typeof target.poison === "object") {
+    target.poisonStatus = target.poisonStatus || target.poison;
+    delete target.poison;
+  }
+  const status = target.poisonStatus;
+  if (status && (!Number.isFinite(status.time) || !Number.isFinite(status.damage) || status.damage < 0)) {
+    delete target.poisonStatus;
+  }
+}
+
 function updatePoisonStatus(target, dt) {
-  if (!target.poison || target.poison.time <= 0) return;
-  target.poison.time -= dt;
-  target.poison.tick = (target.poison.tick || 0) - dt;
-  if (target.poison.tick <= 0) {
-    target.poison.tick = 1;
-    target.hp -= target.poison.damage;
-    addText(`毒-${Math.ceil(target.poison.damage)}`, target.x - 18, target.y - 30, "#85ff65");
+  const status = target.poisonStatus;
+  if (!status || status.time <= 0) return;
+  if (!Number.isFinite(status.damage) || status.damage < 0) { delete target.poisonStatus; return; }
+  status.time -= dt;
+  status.tick = (status.tick || 0) - dt;
+  if (status.tick <= 0) {
+    status.tick = 1;
+    target.hp = Math.max(0, target.hp - status.damage);
+    addText(`毒-${Math.ceil(status.damage)}`, target.x - 18, target.y - 30, "#85ff65");
   }
 }
 
 function applyPoison(target, damage, duration = 6) {
-  target.poison = { time: duration, tick: 1, damage: Math.max(target.poison?.damage || 0, damage) };
+  if (!Number.isFinite(damage) || damage < 0 || !Number.isFinite(duration) || duration <= 0) return;
+  target.poisonStatus = { time: duration, tick: 1, damage: Math.max(target.poisonStatus?.damage || 0, damage) };
   addText("中毒", target.x - 16, target.y - 38, "#85ff65");
 }
 
@@ -6057,18 +6084,26 @@ function updateMonsters(dt) {
       state.monsters.splice(i, 1);
       continue;
     }
-    // A dead monster must be settled before time scaling can raise its max HP.
-    // Otherwise a small growth delta can revive an entity that reached exactly 0 HP.
+    // A non-finite HP value never satisfies <= 0. Settle legacy poisoned
+    // monsters normally, including rewards, instead of keeping an immortal unit.
+    if (!Number.isFinite(m.hp)) m.hp = 0;
+    if (m.hp > 0 && (m.awaken || 0) <= 0) {
+      updatePoisonStatus(m, dt);
+      updateDiseaseStatus(m, dt);
+      updateBurnStatus(m, dt);
+      if (!Number.isFinite(m.hp)) m.hp = 0;
+    }
     if (m.hp > 0) {
-      if (!m.baseMaxHp) m.baseMaxHp = (m.maxHp || m.hp || 1) / timeGrowth();
+      if (!Number.isFinite(m.maxHp) || m.maxHp <= 0) m.maxHp = m.hp;
+      if (!Number.isFinite(m.baseMaxHp) || m.baseMaxHp <= 0) m.baseMaxHp = m.maxHp / timeGrowth();
       const grownMax = m.baseMaxHp * timeGrowth();
-      if (grownMax > (m.maxHp || 0)) {
-        m.hp += grownMax - (m.maxHp || 0);
+      if (Number.isFinite(grownMax) && grownMax > m.maxHp) {
+        // Difficulty growth must not heal an enemy already in combat.
         m.maxHp = grownMax;
       }
     }
     m.attackMul = m.tag === "typhon" ? 1.25 : 1;
-    if ((m.awaken || 0) > 0) {
+    if (m.hp > 0 && (m.awaken || 0) > 0) {
       m.awaken = Math.max(0, m.awaken - dt);
       m.specialCd = Math.max(m.specialCd || 0, m.awaken + 1.2);
       m.awakenPulse = (m.awakenPulse || 0) - dt;
@@ -6103,8 +6138,6 @@ function updateMonsters(dt) {
       state.monsters.splice(i, 1);
       continue;
     }
-    updateDiseaseStatus(m, dt);
-    updateBurnStatus(m, dt);
     if (m.burnVulnerable) m.burnVulnerable.time -= dt;
     const followerTarget = far > 960 ? nearestFollower(m, 230) : null;
     const target = followerTarget || p;
@@ -8569,7 +8602,8 @@ function drawMonster(m) {
   ctx.fillStyle = "rgba(0,0,0,.45)";
   ctx.fillRect(m.x - m.r, m.y - m.r - 9, m.r * 2, 4);
   ctx.fillStyle = m.kind === "boss" ? "#ffcf66" : "#e66f61";
-  ctx.fillRect(m.x - m.r, m.y - m.r - 9, m.r * 2 * Math.max(0, m.hp / m.maxHp), 4);
+  const healthRatio = Number.isFinite(m.hp / m.maxHp) ? clamp(m.hp / m.maxHp, 0, 1) : 0;
+  ctx.fillRect(m.x - m.r, m.y - m.r - 9, healthRatio > 0 ? Math.max(1, m.r * 2 * healthRatio) : 0, 4);
   if (m.kind !== "normal") {
     ctx.fillStyle = "#fff";
     ctx.font = "12px Microsoft YaHei";
