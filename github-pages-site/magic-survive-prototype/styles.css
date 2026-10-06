@@ -869,6 +869,24 @@ button:hover {
   gap: 10px;
 }
 
+.level-panel {
+  max-height: calc(100% - 28px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  z-index: 10;
+}
+
+.level-panel .panel-head {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.choice:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .choice {
   display: grid;
   gap: 5px;

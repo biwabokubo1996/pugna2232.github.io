@@ -50,6 +50,9 @@ const ONBOARDING_KEY = "elemental-survival-onboarding-v1";
 const BASE_FOLLOWER_LIMIT = 7;
 const SUMMONED_UNIT_LIFETIME = 60;
 const PLAYER_LEVEL_CAP = 100;
+const MARKET_START_TIME = 90;
+const MARKET_REFRESH_TIME = 120;
+const FUSION_REFUND_RANKS = { flameTornado: 14, doom: 21, forkLightning: 14, virulentPlague: 14, absoluteZero: 14, iceAge: 14, breathOfFire: 14, dimensionalSlash: 14 };
 const WORLD_BOSS_SITES = {
   chimera: { id: "chimera", name: "奇美拉巢穴", boss: "奇美拉", x: 1850, y: -980, r: 130 }
 };
@@ -111,7 +114,7 @@ const i18n = {
     pause: "Pause",
     pauseBody: "Space or the mobile pause button. Press G to open this guide.",
     blackMarket: "Black Market",
-    blackMarketBody: "Approach the merchant and press E to buy followers and gear with gold.",
+    blackMarketBody: "The camp arrives at 90s and stays available. Stock refreshes every 120s near you; follow the HUD arrow. Approach or press E to shop or retrain.",
     survivalLoop: "Survival Loop",
     survivalLoopBody: "Kill enemies, collect gems, level skills or followers, open chests, and hunt bosses for artifacts.",
     classes: "Classes",
@@ -174,7 +177,7 @@ const i18n = {
     pause: "暂停",
     pauseBody: "空格或手机暂停键。按 G 打开指南。",
     blackMarket: "黑市",
-    blackMarketBody: "靠近黑市商人并按 E，可以用金币购买随从和装备。",
+    blackMarketBody: "90 秒后商人与洗点师常驻，每 120 秒在附近补货。跟随顶部方向提示；靠近或按 E 可购买随从、装备、药剂，或付费洗点。",
     survivalLoop: "生存循环",
     survivalLoopBody: "击杀敌人、收集经验、升级技能或随从、开宝箱、猎杀首领获得神器。",
     classes: "职业",
@@ -237,7 +240,7 @@ const i18n = {
     pause: "暫停",
     pauseBody: "空格或手機暫停鍵。按 G 開啟指南。",
     blackMarket: "黑市",
-    blackMarketBody: "靠近黑市商人並按 E，可以用金幣購買隨從和裝備。",
+    blackMarketBody: "90 秒後商人與洗點師常駐，每 120 秒在附近補貨。跟隨頂部方向提示；靠近或按 E 可購買隨從、裝備、藥劑，或付費洗點。",
     survivalLoop: "生存循環",
     survivalLoopBody: "擊殺敵人、收集經驗、升級技能或隨從、開寶箱、獵殺首領獲得神器。",
     classes: "職業",
@@ -1004,8 +1007,8 @@ function applyStaticLanguage() {
   if (document.documentElement) document.documentElement.lang = currentLang;
   if (languageSelect) languageSelect.value = currentLang;
   if (languageLabel) languageLabel.textContent = t("language");
-  if (levelPanelTitle) levelPanelTitle.textContent = t("levelUp");
-  if (levelPanelClass) levelPanelClass.textContent = state?.classId ? localizeClassName(state.classId) : t("class");
+  if (levelPanelTitle) levelPanelTitle.textContent = state?.choiceTitle || t("levelUp");
+  if (levelPanelClass) levelPanelClass.textContent = state?.choiceSubtitle || (state?.classId ? localizeClassName(state.classId) : t("class"));
   if (guideTitle) guideTitle.textContent = t("guideTitle");
   if (closeGuide) closeGuide.textContent = t("close");
   if (settingsTitle) settingsTitle.textContent = t("settingsTitle");
@@ -1364,7 +1367,9 @@ for (const [id, file] of Object.entries({ fireBreath: "FireBreath.png", breathOf
 }
 const terrainImages = createLazyImageMap();
 for (const [id, file] of Object.entries({ forest: "ForestRealistic.png", pond: "SwampRealistic.png", desert: "DesertRealistic.png", grassland: "GrasslandRealistic.png", graveyard: "GraveyardRealistic.png", hell: "HellRealistic.png", snowfield: "SnowfieldRealistic.png" })) {
-  terrainImages[id] = createAssetImage(`./assets/terrains/${file.replace(/\.png$/i, ".webp")}`);
+  const img = createAssetImage(`./assets/terrains/${file.replace(/\.png$/i, ".webp")}`);
+  img.addEventListener("load", () => { worldMapCanvas = null; });
+  terrainImages[id] = img;
 }
 const npcImages = createLazyImageMap();
 for (const [id, file] of Object.entries({ blackMarket: "BlackMarketMerchant.png", altar: "SacrificeAltar.png" })) {
@@ -1408,7 +1413,11 @@ for (const file of new Set(Object.values(classBattleSpriteById))) {
 
 function ensureRunAssets(classId) {
   const classFile = classBattleSpriteById[classId] || classBattleSpriteById.elementMage;
-  return requestAssetImage(classBattleSprites[classFile]);
+  return Promise.all([
+    requestAssetImage(classBattleSprites[classFile]),
+    requestAssetImage(arrowImage),
+    ...Object.keys(terrainImages).map(id => requestAssetImage(terrainImages[id]))
+  ]);
 }
 
 const terrains = [
@@ -1517,6 +1526,24 @@ function dominantBiomeAt(x, y) {
 
 function timeGrowth() {
   return 1 + Math.floor((state?.time || 0) / 60) * 0.1;
+}
+
+function experienceRequired(level) {
+  const safeLevel = clamp(Math.floor(level || 1), 1, PLAYER_LEVEL_CAP);
+  let early = 32;
+  for (let i = 1; i < Math.min(safeLevel, 10); i++) early = Math.floor(early * 1.22 + 12);
+  const late = Math.max(0, safeLevel - 10);
+  return early + 22 * late + 2 * late * late;
+}
+
+function lateMonsterGrowth() {
+  return 1 + Math.min(1.6, Math.max(0, classLevel() - 20) * 0.02);
+}
+
+function monsterExperienceValue(m) {
+  const base = Number.isFinite(m.xp) ? Math.max(0, m.xp) : 0;
+  const levelBonus = 1 + Math.min(3, Math.max(0, classLevel() - 20) * 0.08);
+  return Math.round(base * Math.min(6, timeGrowth()) * levelBonus);
 }
 
 function followerLimit() {
@@ -2414,6 +2441,11 @@ function newState(classId = "elementMage") {
     spawn: 0,
     gold: 0,
     saveClock: 0,
+    pendingLevelChoices: 0,
+    skillPoints: 0,
+    respecCount: 0,
+    upgradeRerolls: 0,
+    choiceMode: null,
     projectiles: [],
     spiritWisps: [],
     enemyShots: [],
@@ -2439,7 +2471,8 @@ function newState(classId = "elementMage") {
     items: [],
     gear: [],
     artifacts: [],
-    blackMarket: { x: W / 2 + 280, y: H / 2 - 150, r: 88, wasNear: false, cycle: -1 },
+    blackMarket: { x: W / 2 + 280, y: H / 2 - 150, r: 88, wasNear: false, cycle: -1, stock: null },
+    respecNpc: { x: W / 2 + 400, y: H / 2 - 150, r: 64, wasNear: false },
     sacrificeAltar: { x: W / 2 - 520, y: H / 2 + 360, r: 112, wasNear: false },
     worldBosses: Object.fromEntries(Object.entries(WORLD_BOSS_SITES).map(([id, site]) => [id, { ...site, spawned: false, defeated: false }])),
     last: performance.now()
@@ -2480,6 +2513,11 @@ function saveGame() {
     time: state.time,
     spawn: state.spawn,
     gold: state.gold || 0,
+    pendingLevelChoices: state.pendingLevelChoices || 0,
+    skillPoints: state.skillPoints || 0,
+    respecCount: state.respecCount || 0,
+    upgradeRerolls: state.upgradeRerolls || 0,
+    upgradeOfferIds: state.upgradeOfferIds || [],
     player: state.player,
     skills: state.skills,
     followers: state.followers,
@@ -2488,6 +2526,7 @@ function saveGame() {
     artifacts: state.artifacts,
     worldBosses: state.worldBosses,
     blackMarket: state.blackMarket,
+    respecNpc: state.respecNpc,
     sacrificeAltar: state.sacrificeAltar,
     monsters: state.monsters.map(cleanMonster),
     gems: state.gems,
@@ -2531,6 +2570,10 @@ function restoreState(save) {
   restored.time = save.time || 0;
   restored.spawn = save.spawn || 0;
   restored.gold = save.gold || 0;
+  for (const key of ["pendingLevelChoices", "skillPoints", "respecCount", "upgradeRerolls"]) {
+    restored[key] = Number.isFinite(save[key]) ? Math.max(0, Math.floor(save[key])) : 0;
+  }
+  restored.upgradeOfferIds = Array.isArray(save.upgradeOfferIds) ? save.upgradeOfferIds.filter(id => typeof id === "string") : [];
   restored.className = classBook[save.classId]?.name || save.className || restored.className;
   restored.player = { ...restored.player, ...save.player, hitGrace: 1.25 };
   migratePoisonStatus(restored.player);
@@ -2540,6 +2583,10 @@ function restoreState(save) {
     if (typeof fallback === "number" && !Number.isFinite(restored.player[key])) restored.player[key] = fallback;
   }
   restored.player.r = Math.max(restored.player.r || 0, Math.round(16 * PLAYER_SIZE_MULT));
+  const oldNext = restored.player.next;
+  restored.player.next = experienceRequired(restored.player.level);
+  // Keep the same progress percentage when migrating the old exponential curve.
+  restored.player.xp = Math.max(0, restored.player.xp * restored.player.next / Math.max(1, oldNext));
   restored.skills = save.skills || restored.skills;
   restored.followers = (save.followers || []).map(f => ({ ...f, hitGrace: 0, t: f.t || rand(0, 1) }));
   restored.followers.forEach(migratePoisonStatus);
@@ -2547,6 +2594,7 @@ function restoreState(save) {
   restored.gear = save.gear || [];
   restored.artifacts = save.artifacts || [];
   restored.blackMarket = { ...restored.blackMarket, ...(save.blackMarket || {}), wasNear: false };
+  restored.respecNpc = { ...restored.respecNpc, ...(save.respecNpc || {}), wasNear: false };
   restored.sacrificeAltar = { ...restored.sacrificeAltar, ...(save.sacrificeAltar || {}), wasNear: false };
   restored.worldBosses = { ...restored.worldBosses, ...(save.worldBosses || {}) };
   restored.monsters = (save.monsters || []).map(m => ({
@@ -2680,14 +2728,14 @@ function spawnMonster(kind = "normal") {
   const pos = edge === 0 ? { x: camX + rand(0, W), y: camY - margin } : edge === 1 ? { x: camX + W + margin, y: camY + rand(0, H) } : edge === 2 ? { x: camX + rand(0, W), y: camY + H + margin } : { x: camX - margin, y: camY + rand(0, H) };
   const src = kind === "boss" ? pick(bossBook) : kind === "elite" ? pick(eliteBook) : pickMonster();
   const growth = timeGrowth();
-  const baseScale = kind === "boss" ? 1 + state.time / 260 : kind === "elite" ? 1.8 : wave;
+  const baseScale = (kind === "boss" ? 1 + state.time / 260 : kind === "elite" ? 1.8 : wave) * lateMonsterGrowth();
   const scale = baseScale * growth;
   const followerRadius = src.followerTier ? (src.followerTier === 3 ? 28 : src.followerTier === 2 ? 23 : 18) : 0;
   const radius = Math.round((src[0] === "比蒙巨兽" ? 58 : src[0] === "海德拉" ? 54 : kind === "boss" ? 38 : src[0] === "独眼巨人" ? 42 : kind === "elite" ? 28 : followerRadius || 16) * MONSTER_SIZE_MULT);
   state.monsters.push({
     x: pos.x, y: pos.y, r: radius,
     name: src[0], color: src[1], hp: src[2] * scale, maxHp: src[2] * scale, baseMaxHp: src[2] * baseScale,
-    speed: src[3] * terrainMod("monsterSpeed") * (kind === "boss" ? 0.65 : 1),
+    speed: src[3] * terrainMod("monsterSpeed") * (kind === "boss" ? 0.65 : 1) * (1 + Math.min(0.2, Math.max(0, p.level - 20) * 0.005)),
     xp: src[4], tag: src[5], kind, hit: 0, shoot: rand(1, 3), attackMul: 1,
     followerId: src.followerId || null, followerTier: src.followerTier || 0, followerElement: src.followerElement || null
   });
@@ -2698,7 +2746,7 @@ function spawnBossAt(name, x, y, worldBoss = false) {
   if (name === "Typhon") {
     const src = ["Typhon", "#4e315f", 3600, 38, 1200, "typhon"];
     const growth = timeGrowth();
-    const baseScale = 1.75 + state.time / 330;
+    const baseScale = (1.75 + state.time / 330) * lateMonsterGrowth();
     const scale = baseScale * growth;
     const radius = Math.round(82 * MONSTER_SIZE_MULT);
     const m = {
@@ -2716,7 +2764,7 @@ function spawnBossAt(name, x, y, worldBoss = false) {
   const src = bossBook.find(b => b[0] === name) || (name === "奇美拉" ? ["奇美拉", "#a777ba", 1350, 46, 420] : null);
   if (!src) return null;
   const growth = timeGrowth();
-  const baseScale = 1.25 + state.time / 420;
+  const baseScale = (1.25 + state.time / 420) * lateMonsterGrowth();
   const scale = baseScale * growth;
   const radius = Math.round((name === "奇美拉" ? 60 : name === "比蒙巨兽" ? 58 : name === "海德拉" ? 54 : 38) * MONSTER_SIZE_MULT);
   const m = {
@@ -4317,6 +4365,7 @@ function update(dt) {
   }
   updateWorldBossSites(dt);
   updateBlackMarket();
+  updateRespecNpc();
   updateSacrificeAltar();
   updateClassInnates(dt);
 
@@ -4694,7 +4743,7 @@ function grantSacrificeUpgrade(index) {
     player.maxHp += hpGain;
     player.hp = Math.min(player.maxHp, player.hp + hpGain);
     player.damage *= 1.045;
-    player.next = Math.floor(player.next * 1.22 + 12);
+    player.next = experienceRequired(player.level);
   }
   const upgradeable = Object.values(state.skills).filter(skill => skillBook[skill.id] && skill.level < 7);
   const skill = pick(upgradeable);
@@ -4710,6 +4759,7 @@ function grantSacrificeUpgrade(index) {
 
 function openSacrificeAltar() {
   if (!canOpenSacrificeAltar()) return;
+  state.choiceMode = "altar";
   const followers = state.followers
     .map((follower, index) => ({ follower, index }))
     .filter(entry => canSacrificeFollower(entry.follower));
@@ -4720,8 +4770,7 @@ function openSacrificeAltar() {
     empty.className = "choice";
     empty.innerHTML = `<b>${esc(localizeText("无可献祭随从"))}</b><span>${esc(localizeText("召唤物和亡灵生物不能献祭。"))}</span>`;
     empty.addEventListener("click", () => {
-      state.paused = false;
-      levelPanel.classList.add("hidden");
+      closeChoicePanel();
     });
     choicesEl.appendChild(empty);
   } else {
@@ -4731,8 +4780,7 @@ function openSacrificeAltar() {
       button.innerHTML = `<b>${esc(localizeText("献祭"))} ${esc(localizeCreatureName(follower.name))} (T${follower.tier})</b><span>${esc(localizeText("英雄等级+1，并随机升级一个已学习技能。"))}</span>`;
       button.addEventListener("click", () => {
         grantSacrificeUpgrade(index);
-        state.paused = false;
-        levelPanel.classList.add("hidden");
+        closeChoicePanel();
         syncHud();
       });
       choicesEl.appendChild(button);
@@ -4742,8 +4790,7 @@ function openSacrificeAltar() {
   leave.className = "choice";
   leave.innerHTML = `<b>${esc(localizeText("离开祭坛"))}</b><span>${esc(localizeText("保留所有随从。"))}</span>`;
   leave.addEventListener("click", () => {
-    state.paused = false;
-    levelPanel.classList.add("hidden");
+    closeChoicePanel();
   });
   choicesEl.appendChild(leave);
   levelPanel.classList.remove("hidden");
@@ -4751,20 +4798,41 @@ function openSacrificeAltar() {
 
 function isBlackMarketActive() {
   if (!state?.blackMarket) return false;
-  return state.time >= 300 && (state.time % 300) < 75;
+  return state.time >= MARKET_START_TIME;
 }
 
 function updateBlackMarketSchedule() {
   const market = state.blackMarket;
-  if (!market) return;
-  const cycle = Math.floor(state.time / 300);
-  if (market.cycle === cycle) return;
+  if (!market || !isBlackMarketActive()) return;
+  const cycle = Math.floor((state.time - MARKET_START_TIME) / MARKET_REFRESH_TIME);
+  if (market.cycle === cycle && market.stock) return;
   market.cycle = cycle;
   market.wasNear = false;
   const angle = rand(0, Math.PI * 2);
-  const distance = rand(360, 560);
+  const distance = rand(260, 340);
   market.x = state.player.x + Math.cos(angle) * distance;
   market.y = state.player.y + Math.sin(angle) * distance;
+  state.respecNpc = { x: market.x + 135, y: market.y + 65, r: 64, wasNear: false };
+  market.stock = createMarketStock();
+  addText(uiText("商人已补货 · 营地就在附近", "Merchant restocked · camp nearby"), state.player.x - 100, state.player.y - 85, "#ffd36b");
+}
+
+function createMarketStock() {
+  const followers = [...followerChoices].sort(() => Math.random() - 0.5).slice(0, 3);
+  const stock = followers.map((f, index) => ({ kind: "follower", id: f.id, cost: 220 + index * 45, sold: false }));
+  const used = new Set();
+  for (let i = 0; i < 3; i++) {
+    const gear = pickGearByRarity(used);
+    if (!gear) break;
+    used.add(gear.name);
+    stock.push({ kind: "gear", id: gear.name, cost: 450 + i * 150, sold: false });
+  }
+  if (state.player.marketCoupon && stock.length) {
+    const deal = pick(stock);
+    deal.cost = Math.ceil(deal.cost * 0.5);
+    deal.discounted = true;
+  }
+  return stock;
 }
 
 function canOpenBlackMarket() {
@@ -4774,75 +4842,141 @@ function canOpenBlackMarket() {
 }
 
 function openBlackMarket() {
-  if (!state?.running || !state.blackMarket || !isBlackMarketActive()) return;
-  state.paused = true;
+  if (!canOpenBlackMarket() && state.choiceMode !== "market") return;
+  updateBlackMarketSchedule();
   const offers = [];
-  const saleEntries = [];
-  const followerPool = [...followerChoices].sort(() => Math.random() - 0.5).slice(0, 3);
-  followerPool.forEach((f, index) => {
-    const cost = (70 + f.tier * 25 + index * 12) * 10;
-    const next = followerEvolvesTo[f.id] ? localizeCreatureName(followerById[followerEvolvesTo[f.id]].name) : localizeText("更高阶");
-    saleEntries.push({
-      label: localizeCreatureName(f.name),
-      cost,
-      desc: `${localizeText("随从碎片")}：${localizeText("集齐")} 3 ${localizeText("个")} ${localizeCreatureName(f.name)} ${localizeText("可合成为")}${next}。`,
-      buy: finalCost => buyFollowerOffer(f, finalCost)
-    });
-  });
-  const marketGear = new Set();
-  for (let i = 0; i < 3; i++) {
-    const gear = pickGearByRarity(marketGear);
-    if (!gear) break;
-    marketGear.add(gear.name);
-    const cost = (90 + i * 22) * 10;
-    saleEntries.push({
-      label: `[${rarityLabel(gear.rarity)}] ${localizeGearName(gear)}`,
-      cost,
-      desc: localizeGearDesc(gear),
-      buy: finalCost => buyGearOffer(gear, finalCost)
+  for (const entry of state.blackMarket.stock || []) {
+    const item = entry.kind === "follower" ? followerById[entry.id] : gearBook.find(g => g.name === entry.id);
+    if (!item) continue;
+    const label = entry.kind === "follower" ? localizeCreatureName(item.name) : `[${rarityLabel(item.rarity)}] ${localizeGearName(item)}`;
+    const cost = entry.cost;
+    offers.push({
+      title: `${label} · ${cost}G${entry.sold ? ` · ${uiText("已售出", "Sold")}` : entry.discounted ? " · -50%" : ""}`,
+      desc: entry.kind === "follower" ? uiText("集齐三个同种随从可合成。", "Merge three matching followers.") : localizeGearDesc(item),
+      disabled: entry.sold || state.gold < cost || (entry.kind === "follower" && permanentFollowerCount() >= followerLimit()),
+      run: () => {
+        const before = state.gold;
+        if (entry.kind === "follower") buyFollowerOffer(item, cost);
+        else buyGearOffer(item, cost);
+        if (state.gold < before) entry.sold = true;
+        saveGame();
+        openBlackMarket();
+      }
     });
   }
-  const couponIndex = state.player.marketCoupon && saleEntries.length ? Math.floor(Math.random() * saleEntries.length) : -1;
-  saleEntries.forEach((entry, index) => {
-    const discounted = index === couponIndex;
-    const cost = discounted ? Math.ceil(entry.cost * 0.5) : entry.cost;
-    offers.push({
-      title: `${entry.label} - ${cost} ${t("statGold")}${discounted ? ` (${localizeText("50% off")})` : ""}`,
-      desc: discounted ? `${entry.desc} ${localizeText("优惠券已生效。")}` : entry.desc,
-      run: () => entry.buy(cost)
-    });
-  });
-  if (!marketGear.size) {
-    offers.push({
-      title: localizeText("装备已售罄"),
-      desc: localizeText("你已经拥有全部不可重复道具。"),
-      run: () => false
-    });
-  }
+  const healCost = 120 + state.player.level * 4;
   offers.push({
-    title: localizeText("离开黑市"),
-    desc: localizeText("关闭商人面板。"),
-    run: () => true
+    title: `${uiText("治疗药剂", "Healing potion")} · ${healCost}G`,
+    desc: uiText("恢复 35% 生命，可重复购买。", "Restore 35% HP. Repeatable."),
+    disabled: state.gold < healCost || state.player.hp >= state.player.maxHp,
+    run: () => { state.gold -= healCost; state.player.hp = Math.min(state.player.maxHp, state.player.hp + state.player.maxHp * 0.35); saveGame(); openBlackMarket(); }
   });
+  offers.push({ title: uiText("洗点师", "Skill retrainer"), desc: uiText("付费返还技能点，自由重建流派。", "Refund skill points and rebuild your skills."), run: () => openRespecNpc() });
+  offers.push({ title: localizeText("离开黑市"), desc: localizeText("关闭商人面板。"), run: closeChoicePanel });
+  const untilRefresh = MARKET_REFRESH_TIME - ((state.time - MARKET_START_TIME) % MARKET_REFRESH_TIME);
+  renderChoicePanel("market", t("blackMarket"), `${state.gold}G · ${uiText("补货", "Restock")} ${Math.ceil(untilRefresh)}s`, offers);
+  saveGame();
+}
 
+function uiText(zh, en) {
+  return currentLang === "zh-CN" ? zh : currentLang === "zh-TW" ? toTraditionalText(zh) : en;
+}
+
+function renderChoicePanel(mode, title, subtitle, offers) {
+  state.paused = true;
+  state.choiceMode = mode;
+  state.choiceTitle = title;
+  state.choiceSubtitle = subtitle;
+  syncHud();
+  levelPanelTitle.textContent = title;
+  levelPanelClass.textContent = subtitle;
   choicesEl.innerHTML = "";
+  const generation = state.choiceGeneration = (state.choiceGeneration || 0) + 1;
   offers.forEach(c => {
     const btn = document.createElement("button");
     btn.className = "choice";
-    btn.innerHTML = `<b>${c.title}</b><span>${c.desc}</span>`;
-    btn.addEventListener("click", () => {
-      const close = c.run();
-      if (close === false) {
-        syncHud();
-        return;
-      }
-      state.paused = false;
-      levelPanel.classList.add("hidden");
-      syncHud();
-    });
+    btn.disabled = !!c.disabled;
+    btn.type = "button";
+    btn.innerHTML = `<b>${esc(c.title)}</b><span>${esc(c.desc || "")}</span>`;
+    btn.addEventListener("click", () => { if (!btn.disabled && generation === state.choiceGeneration) c.run(); });
     choicesEl.appendChild(btn);
   });
   levelPanel.classList.remove("hidden");
+}
+
+function closeChoicePanel() {
+  state.choiceMode = null;
+  state.choiceTitle = null;
+  state.choiceSubtitle = null;
+  state.choiceGeneration = (state.choiceGeneration || 0) + 1;
+  levelPanel.classList.add("hidden");
+  state.paused = false;
+  syncHud();
+  if (state.pendingLevelChoices > 0) openLevelChoices("skills", state.upgradeOfferIds);
+  saveGame();
+}
+
+function updateRespecNpc() {
+  if (!isBlackMarketActive() || state.paused) return;
+  const npc = state.respecNpc;
+  if (!npc) return;
+  const distance = dist(state.player, npc);
+  if (distance < npc.r && !npc.wasNear) {
+    npc.wasNear = true;
+    openRespecNpc();
+  } else if (distance > npc.r + 70) npc.wasNear = false;
+}
+
+function canOpenRespecNpc() {
+  return state?.running && !state.paused && isBlackMarketActive() && state.respecNpc && dist(state.player, state.respecNpc) < state.respecNpc.r + 24;
+}
+
+function refundableSkillRanks() {
+  // Legacy automatic bonus fusions did not consume ranks or a reward.
+  // Refunding them would manufacture points on each reset.
+  const invested = Object.values(state.skills).reduce((sum, skill) => sum + (skillBook[skill.id] && !["lightningStorm", "iceRing"].includes(skill.id) ? skill.level + (FUSION_REFUND_RANKS[skill.id] || 0) : 0), 0);
+  return Math.max(0, invested - classBook[state.classId].skills.length);
+}
+
+function respecCost() {
+  return 600 + state.player.level * 20 + state.respecCount * 200;
+}
+
+function performRespec() {
+  const cost = respecCost();
+  const refund = refundableSkillRanks();
+  if (state.gold < cost || refund <= 0) return false;
+  state.gold -= cost;
+  state.respecCount += 1;
+  state.skillPoints += refund;
+  state.skills = Object.fromEntries(classBook[state.classId].skills.map(id => [id, skillState(id)]));
+  // Clear outgoing old spells. Keep enemies and their status effects intact.
+  state.projectiles = [];
+  state.spiritWisps = [];
+  // Existing zones expire naturally; do not erase incoming enemy hazards.
+  saveGame();
+  return true;
+}
+
+function openRespecNpc(confirm = false) {
+  const cost = respecCost();
+  const refund = refundableSkillRanks();
+  const offers = [];
+  if (confirm) {
+    offers.push({
+      title: `${uiText("确认洗点", "Confirm reset")} · ${cost}G · +${refund} ${uiText("技能点", "points")}`,
+      desc: uiText("重置技能，保留职业初始技能 1 级。等级、装备、随从不变；合成消耗的技能等级也返还，但不返还已献祭随从。", "Reset skills to the class starter at rank 1. Keep level, gear and followers. Fused ranks are refunded, sacrificed followers are not."),
+      disabled: state.gold < cost || refund <= 0,
+      run: () => { if (performRespec()) openSkillCatalogue("points"); }
+    });
+    offers.push({ title: uiText("取消", "Cancel"), run: () => openRespecNpc() });
+  } else {
+    offers.push({ title: `${uiText("重置技能", "Reset skills")} · ${cost}G`, desc: `${uiText("可返还技能点", "Refundable points")}: ${refund}`, disabled: state.gold < cost || refund <= 0, run: () => openRespecNpc(true) });
+    offers.push({ title: `${uiText("分配技能点", "Allocate points")} · ${state.skillPoints}`, desc: uiText("从完整可用技能列表自由选择，不再随机。", "Choose from the full eligible skill list."), disabled: state.skillPoints <= 0, run: () => openSkillCatalogue("points") });
+  }
+  offers.push({ title: uiText("返回商店", "Back to shop"), run: () => { state.choiceMode = "market"; openBlackMarket(); } });
+  offers.push({ title: uiText("离开营地", "Leave camp"), run: closeChoicePanel });
+  renderChoicePanel("respec", uiText("洗点师 · 星纹贤者", "Retrainer · Star sage"), `${state.gold}G · ${state.skillPoints} ${uiText("技能点", "points")}`, offers);
 }
 
 function buyFollowerOffer(follower, cost) {
@@ -6116,7 +6250,7 @@ function updateMonsters(dt) {
     }
     if (m.hp <= 0) {
       maybeTriggerDeathExplosion(m);
-      if (Math.random() < 0.72 || m.kind !== "normal") state.gems.push({ x: m.x, y: m.y, r: m.kind === "boss" ? 10 : 6, xp: m.xp });
+      if (p.level >= 20 || Math.random() < 0.72 || m.kind !== "normal") state.gems.push({ x: m.x, y: m.y, r: m.kind === "boss" ? 10 : 6, xp: monsterExperienceValue(m) });
       if (Math.random() < (m.kind === "normal" ? 0.015 : m.kind === "elite" ? 0.07 : 0.18)) state.chests.push({ x: m.x + rand(-10, 10), y: m.y + rand(-10, 10), r: 12, pulse: rand(0, Math.PI * 2) });
       addGold(monsterGoldValue(m), m.x, m.y);
       if (m.worldBoss && m.tag === "typhon") {
@@ -6414,6 +6548,7 @@ function updateTexts(dt) {
 
 function gainXp(v) {
   const p = state.player;
+  if (!Number.isFinite(v) || v <= 0) return;
   if (p.level >= PLAYER_LEVEL_CAP) {
     p.level = PLAYER_LEVEL_CAP;
     p.xp = p.next;
@@ -6427,56 +6562,105 @@ function gainXp(v) {
     p.maxHp += hpGain;
     p.hp = Math.min(p.maxHp, p.hp + hpGain);
     p.damage *= 1.045;
-    p.next = Math.floor(p.next * 1.22 + 12);
+    p.next = experienceRequired(p.level);
+    state.pendingLevelChoices += 1;
     playSfx("level");
-    openLevelChoices();
   }
   if (p.level >= PLAYER_LEVEL_CAP) p.xp = p.next;
+  if (state.pendingLevelChoices > 0 && !state.choiceMode) openLevelChoices();
 }
 
-function openLevelChoices() {
-  state.paused = true;
-  const choices = [];
-  const skillIds = skillChoicePool();
-  const usedSkillChoices = new Set();
-  for (let i = 0; i < 3; i++) {
-    const roll = Math.random();
-    if ((roll < 0.68 || permanentFollowerCount() >= followerLimit()) && skillIds.length) {
-      const id = pickSkillChoice(skillIds, usedSkillChoices);
-      usedSkillChoices.add(id);
-      const current = state.skills[id]?.level || 0;
-      const fusion = id === "flameTornado" && !state.skills.flameTornado;
-      const doomFusion = id === "doom" && !state.skills.doom;
-      const forkFusion = id === "forkLightning" && !state.skills.forkLightning;
-      const plagueFusion = id === "virulentPlague" && !state.skills.virulentPlague;
-      const absoluteFusion = id === "absoluteZero" && !state.skills.absoluteZero;
-      const iceAgeFusion = id === "iceAge" && !state.skills.iceAge;
-      const breathFusion = id === "breathOfFire" && !state.skills.breathOfFire;
-      const dimensionalFusion = id === "dimensionalSlash" && !state.skills.dimensionalSlash;
-      const isFusionChoice = fusion || doomFusion || forkFusion || plagueFusion || absoluteFusion || iceAgeFusion || breathFusion || dimensionalFusion;
-      const title = isFusionChoice ? `${localizeText("合成")}：${localizeSkillName(id)}` : current ? `${localizeSkillName(id)} Lv.${Math.min(7, current + 1)}` : `${localizeText("学习")} ${localizeSkillName(id)}`;
-      const desc = fusion ? `${localizeText("消耗")} 7 ${localizeText("级")} ${localizeSkillName("fireBreath")} ${localizeText("和")} 7 ${localizeText("级")} ${localizeSkillName("tornado")}。` : doomFusion ? `${localizeText("消耗")} 7 ${localizeText("级")} ${localizeSkillName("lavaField")}、${localizeSkillName("meteor")}、${localizeSkillName("earthquake")}，${localizeText("并献祭")} 1 ${localizeText("个")} ${localizeCreatureName("Red Lotus Beast")}。` : forkFusion ? `${localizeText("消耗")} 7 ${localizeText("级")} ${localizeSkillName("fireBreath")} ${localizeText("和")} 7 ${localizeText("级")} ${localizeSkillName("chainLightning")}。` : plagueFusion ? `${localizeText("消耗")} 7 ${localizeText("级")} ${localizeSkillName("poisonCloud")} ${localizeText("和")} 7 ${localizeText("级")} ${localizeSkillName("blackPlague")}。` : absoluteFusion ? `${localizeText("消耗")} 7 ${localizeText("级")} ${localizeSkillName("blizzard")} ${localizeText("和")} 7 ${localizeText("级")} ${localizeSkillName("frostNova")}。` : iceAgeFusion ? `${localizeText("消耗")} 7 ${localizeText("级")} ${localizeSkillName("arrowRain")} ${localizeText("和")} 7 ${localizeText("级")} ${localizeSkillName("frostNova")}。` : breathFusion ? `${localizeText("消耗")} 7 ${localizeText("级")} ${localizeSkillName("painScream")} ${localizeText("和")} 7 ${localizeText("级")} ${localizeSkillName("fireBreath")}。` : dimensionalFusion ? `${localizeText("消耗")} 7 ${localizeText("级")} ${localizeSkillName("earthquake")} ${localizeText("和")} 7 ${localizeText("级")} ${localizeSkillName("cleave")}。` : localizeSkillDesc(id);
-      choices.push({ title, desc, run: () => learnSkill(id) });
-    } else {
-      const f = pick(followerChoices);
-      const next = followerEvolvesTo[f.id] ? localizeCreatureName(followerById[followerEvolvesTo[f.id]].name) : localizeText("Advanced follower");
-      choices.push({ title: `${localizeText("棋子")}：${localizeCreatureName(f.name)}`, desc: `${localizeText("自走棋随从")}。${localizeText("集齐")} 3 ${localizeText("个")} ${localizeCreatureName(f.name)} ${localizeText("可合成为")}${next}。`, run: () => addFollower(f) });
-    }
+function skillChoiceOffer(id, run) {
+  const current = state.skills[id]?.level || 0;
+  const fusion = !current && isFusionSkill(id);
+  const recipes = {
+    flameTornado: ["fireBreath", "tornado"], doom: ["lavaField", "meteor", "earthquake"],
+    forkLightning: ["fireBreath", "chainLightning"], virulentPlague: ["poisonCloud", "blackPlague"],
+    absoluteZero: ["blizzard", "frostNova"], iceAge: ["arrowRain", "frostNova"],
+    breathOfFire: ["painScream", "fireBreath"], dimensionalSlash: ["earthquake", "cleave"]
+  };
+  const requirements = (recipes[id] || []).map(skill => `${localizeSkillName(skill)} Lv.7`).join(" + ");
+  return {
+    title: fusion ? `${localizeText("合成")}：${localizeSkillName(id)}` : current ? `${localizeSkillName(id)} Lv.${Math.min(7, current + 1)}` : `${localizeText("学习")} ${localizeSkillName(id)}`,
+    desc: fusion ? `${uiText("消耗", "Consumes")}: ${requirements}${id === "doom" ? ` + ${localizeCreatureName("Red Lotus Beast")}` : ""}` : localizeSkillDesc(id),
+    run
+  };
+}
+
+function upgradeSkillIds(preferred = []) {
+  const pool = skillChoicePool();
+  const unique = [...new Set(pool)];
+  const ids = [...new Set(preferred)].filter(id => unique.includes(id)).slice(0, 4);
+  const ensure = id => {
+    if (!id || ids.includes(id)) return;
+    if (ids.length === 4) ids.pop();
+    ids.push(id);
+  };
+  const fusion = unique.find(id => !state.skills[id] && isFusionSkill(id));
+  ensure(fusion);
+  const learned = unique.filter(id => state.skills[id] && !ids.includes(id));
+  if (!ids.some(id => state.skills[id]) && learned.length) ensure(pick(learned));
+  while (ids.length < 4) {
+    const available = pool.filter(id => !ids.includes(id));
+    if (!available.length) break;
+    ids.push(pick(available));
   }
-  choicesEl.innerHTML = "";
-  choices.forEach(c => {
-    const btn = document.createElement("button");
-    btn.className = "choice";
-    btn.innerHTML = `<b>${c.title}</b><span>${c.desc}</span>`;
-    btn.addEventListener("click", () => {
-      c.run();
-      state.paused = false;
-      levelPanel.classList.add("hidden");
-      syncHud();
-    });
-    choicesEl.appendChild(btn);
-  });
-  levelPanel.classList.remove("hidden");
+  return ids;
+}
+
+function finishLevelChoice(run) {
+  if (state.choiceMode !== "upgrade" || state.pendingLevelChoices <= 0) return;
+  if (run() === false) return;
+  state.pendingLevelChoices -= 1;
+  state.upgradeRerolls = 0;
+  state.upgradeOfferIds = [];
+  closeChoicePanel();
+}
+
+function openLevelChoices(mode = "skills", ids = null) {
+  if (!state.running || state.pendingLevelChoices <= 0) return;
+  const offers = [];
+  if (mode === "followers") {
+    const existing = followerChoices.filter(f => state.followers.some(owned => owned.id === f.id));
+    const pool = [...existing, ...[...followerChoices].sort(() => Math.random() - 0.5)];
+    const unique = [...new Map(pool.map(f => [f.id, f])).values()].slice(0, 4);
+    for (const f of unique) {
+      offers.push({ title: `${localizeText("棋子")}：${localizeCreatureName(f.name)}`, desc: uiText("招募一名随从，消耗本次升级选择。", "Recruit one follower using this level reward."), disabled: permanentFollowerCount() >= followerLimit(), run: () => finishLevelChoice(() => addFollower(f)) });
+    }
+    offers.push({ title: uiText("返回技能选择", "Back to skills"), run: () => openLevelChoices("skills", state.upgradeOfferIds) });
+  } else {
+    const selected = upgradeSkillIds(ids || []);
+    state.upgradeOfferIds = selected;
+    for (const id of selected) offers.push(skillChoiceOffer(id, () => finishLevelChoice(() => learnSkill(id))));
+    if (!selected.length) offers.push({ title: uiText("战斗研习", "Combat training"), desc: uiText("伤害 +3%。", "+3% damage."), run: () => finishLevelChoice(() => { state.player.damage *= 1.03; }) });
+    const rerollCost = state.upgradeRerolls === 0 ? 0 : 80 + state.player.level * 4;
+    offers.push({ title: rerollCost ? `${uiText("重抽", "Reroll")} · ${rerollCost}G` : uiText("免费重抽一次", "One free reroll"), disabled: state.gold < rerollCost, run: () => { state.gold -= rerollCost; state.upgradeRerolls += 1; openLevelChoices(); saveGame(); } });
+    offers.push({ title: `${uiText("定向选技能", "Choose any skill")} · ${100 + state.player.level * 10}G`, desc: uiText("打开完整可用技能列表，选中后才扣费。", "Open all eligible skills; pay only when selecting."), disabled: state.gold < 100 + state.player.level * 10, run: () => openSkillCatalogue("upgrade") });
+    offers.push({ title: uiText("改为招募随从", "Recruit a follower instead"), disabled: permanentFollowerCount() >= followerLimit(), run: () => openLevelChoices("followers") });
+    if (state.skillPoints > 0) offers.push({ title: `${uiText("分配洗点返还点数", "Allocate refunded points")} · ${state.skillPoints}`, run: () => openSkillCatalogue("points") });
+  }
+  renderChoicePanel("upgrade", t("levelUp"), `Lv.${state.player.level} · ${state.gold}G · ${uiText("待选", "Pending")}: ${state.pendingLevelChoices}`, offers);
+  saveGame();
+}
+
+function openSkillCatalogue(source = "points") {
+  const cost = source === "upgrade" ? 100 + state.player.level * 10 : 0;
+  const ids = [...new Set(skillChoicePool())].sort((a, b) => (state.skills[b]?.level || 0) - (state.skills[a]?.level || 0));
+  const offers = ids.map(id => ({ ...skillChoiceOffer(id, () => {
+    if (source === "upgrade") {
+      if (state.gold < cost) return;
+      finishLevelChoice(() => { state.gold -= cost; learnSkill(id); });
+    } else {
+      if (state.skillPoints <= 0) return;
+      if (learnSkill(id) === false) return;
+      state.skillPoints -= 1;
+      saveGame();
+      openSkillCatalogue("points");
+    }
+  }), disabled: source === "upgrade" ? state.gold < cost : state.skillPoints <= 0 }));
+  offers.push({ title: uiText("返回", "Back"), run: () => { if (state.pendingLevelChoices > 0) openLevelChoices("skills", state.upgradeOfferIds); else openRespecNpc(); } });
+  if (source === "points") offers.push({ title: uiText("保留点数，稍后分配", "Keep points for later"), run: closeChoicePanel });
+  renderChoicePanel(source === "upgrade" ? "upgrade" : "respec", uiText("技能目录", "Skill catalogue"), source === "upgrade" ? `${state.gold}G · ${cost}G / ${uiText("选择", "choice")}` : `${state.skillPoints} ${uiText("技能点", "points")}`, offers);
 }
 
 function flameTornadoAvailable() {
@@ -6600,6 +6784,7 @@ function pickSkillChoice(pool, used = new Set()) {
 }
 
 function learnSkill(id) {
+  if (!skillBook[id] || !skillChoicePool().includes(id)) return false;
   if (id === "flameTornado" && !state.skills.flameTornado) {
     delete state.skills.fireBreath;
     delete state.skills.tornado;
@@ -6878,6 +7063,7 @@ function draw() {
   ctx.translate(-camX, -camY);
   drawWorldBossSites();
   drawBlackMarket();
+  drawRespecNpc();
   drawSacrificeAltar();
   drawSkillWarnings();
   for (const g of state.gems) if (visible(g, 40)) drawGem(g);
@@ -7024,6 +7210,40 @@ function drawBlackMarket() {
     ctx.fillText(`${localizeText("靠近并按 E 购买随从和装备")}`, market.x, market.y - 52);
   }
   ctx.textAlign = "start";
+  ctx.restore();
+}
+
+function drawRespecNpc() {
+  if (!isBlackMarketActive() || !state.respecNpc) return;
+  const npc = state.respecNpc;
+  const image = classBattleSprites[classBattleSpriteById.elementMage];
+  ctx.save();
+  const pulse = 1 + Math.sin(state.time * 2.5) * 0.08;
+  ctx.strokeStyle = "#9fdcff";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(npc.x, npc.y + 22, 42 * pulse, 18 * pulse, 0, 0, Math.PI * 2); ctx.stroke();
+  if (image?.complete && image.naturalWidth) {
+    const height = 90;
+    const width = height * image.naturalWidth / image.naturalHeight;
+    ctx.drawImage(image, npc.x - width / 2, npc.y - 68, width, height);
+  }
+  ctx.fillStyle = "#c2eeff";
+  ctx.textAlign = "center";
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const angle = -Math.PI / 2 + i * Math.PI / 4;
+    const radius = i % 2 ? 4 : 11;
+    const x = npc.x + Math.cos(angle) * radius;
+    const y = npc.y - 90 + Math.sin(angle) * radius;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath(); ctx.stroke();
+  ctx.font = "14px Microsoft YaHei";
+  ctx.fillText(uiText("洗点师", "Retrainer"), npc.x, npc.y - 106);
+  if (dist(state.player, npc) < npc.r + 24) {
+    ctx.font = "12px Microsoft YaHei";
+    ctx.fillText(uiText("靠近或按 E 重建技能", "Approach / E to rebuild"), npc.x, npc.y - 58);
+  }
   ctx.restore();
 }
 
@@ -7248,8 +7468,9 @@ function ensureWorldMapCanvas() {
   }
   g.imageSmoothingQuality = "high";
   g.drawImage(base, 0, 0, WORLD_MAP_SIZE, WORLD_MAP_SIZE);
-  // Keep biome textures demand-loaded; the procedural base avoids a seven-image startup burst.
+  drawWorldMapTextureRegions(g);
   drawWorldMapRelief(g);
+  drawWorldMapDetails(g);
   drawWorldMapGlaze(g);
   drawWorldMapAtmosphere(g);
   worldMapCanvas = canvas;
@@ -9147,7 +9368,56 @@ function drawEffect(e) {
   ctx.restore();
 }
 
+function drawMagicOrbProjectile(pr) {
+  ctx.save();
+  ctx.translate(pr.x, pr.y);
+  const radius = Math.max(6, pr.r || 6);
+  const color = pr.color || "#b9a0ff";
+  const glow = ctx.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius * 2.3);
+  glow.addColorStop(0, "rgba(255,255,255,.95)");
+  glow.addColorStop(0.35, color);
+  glow.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * 2.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.92)";
+  ctx.beginPath();
+  ctx.arc(-radius * 0.28, -radius * 0.28, radius * 0.42, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawArrowProjectile(pr) {
+  requestAssetImage(arrowImage);
+  ctx.save();
+  ctx.translate(pr.x, pr.y);
+  ctx.rotate(pr.angle ?? Math.atan2(pr.vy || 0, pr.vx || 1));
+  if (arrowImage.complete && arrowImage.naturalWidth) {
+    ctx.rotate(Math.PI / 4);
+    ctx.drawImage(arrowImage, -18, -18, 36, 36);
+  } else {
+    ctx.strokeStyle = "#a77a43";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-15, 0); ctx.lineTo(11, 0); ctx.stroke();
+    ctx.fillStyle = "#e9e2cb";
+    ctx.beginPath(); ctx.moveTo(17, 0); ctx.lineTo(8, -4); ctx.lineTo(8, 4); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "#eee1b9";
+    ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(-15, -4); ctx.moveTo(-9, 0); ctx.lineTo(-15, 4); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawProjectile(pr) {
+  if (!pr.kind || pr.kind === "spiritBolt" || pr.kind === "fireballSkill") {
+    if (pr.pierce && pr.element === "physical") drawArrowProjectile(pr);
+    else drawMagicOrbProjectile(pr);
+    return;
+  }
   if (pr.kind === "boulder") {
     drawBoulderProjectile(pr);
     return;
@@ -9421,6 +9691,10 @@ function drawLotusMeteor(pr) {
 }
 
 function drawEnemyShot(s) {
+  if (s.kind !== "rock") {
+    drawArrowProjectile(s);
+    return;
+  }
   ctx.save();
   if (s.kind === "rock") {
     requestAssetImage(stoneImage);
@@ -9507,6 +9781,15 @@ function drawTopHud() {
   ctx.fillStyle = "#f7f7f7";
   ctx.font = "13px Microsoft YaHei";
   ctx.fillText(`Lv.${p.level}  ${Math.floor(state.time)}s  (${Math.floor(p.x)}, ${Math.floor(p.y)})`, 232, 72);
+  ctx.fillStyle = "rgba(0,0,0,.55)";
+  ctx.fillRect(22, 86, 410, 25);
+  ctx.fillStyle = "#ffd98a";
+  if (isBlackMarketActive()) {
+    const market = state.blackMarket;
+    const angle = Math.atan2(market.y - p.y, market.x - p.x);
+    const arrow = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"][(Math.round(angle / (Math.PI / 4)) + 8) % 8];
+    ctx.fillText(`${arrow} ${uiText("商店 / 洗点营地", "Shop / Retrainer camp")} ${Math.round(dist(p, market))}m · ${state.gold}G`, 38, 104);
+  } else ctx.fillText(`${uiText("商店与洗点师抵达", "Camp arrives in")} ${Math.max(0, Math.ceil(MARKET_START_TIME - state.time))}s · ${state.gold}G`, 38, 104);
 }
 
 function syncHud() {
@@ -9632,7 +9915,6 @@ function renderGuideContent() {
     const fusionCards = fusionRecipes.map(([name, req, effect]) => `<div class="guide-card fusion-card"><b>${esc(localizeText(name))}</b><span>${esc(localizeItemLine(req))}</span><small>${esc(localizeText(effect))}</small></div>`).join("");
     content = `<section class="guide-section"><h3>${esc(t("codexFusions"))} · ${fusionRecipes.length}</h3><div class="guide-grid codex-grid">${fusionCards}</div></section>`;
   } else {
-    requestAssetImage(arrowImage);
   const classCards = Object.keys(classBook).map(id => guideCard(localizeClassName(id), `${localizeClassInnate(id)}: ${localizeClassDesc(id)}`)).join("");
   const fusionCards = fusionRecipes.map(([name, req, effect]) => guideCard(localizeText(name), `${localizeItemLine(req)}. ${localizeText(effect)}`)).join("");
   const rarityCards = Object.entries(gearRarityInfo)
@@ -9650,6 +9932,8 @@ function renderGuideContent() {
         ${guideCard(t("movement"), t("movementBody"))}
         ${guideCard(t("pause"), t("pauseBody"))}
         ${guideCard(t("blackMarket"), t("blackMarketBody"))}
+        ${guideCard(uiText("流派构筑", "Build crafting"), uiText("升级默认四个技能选项，保底已学技能或可用合成；随从单独招募。每次升级可免费重抽一次，也可付费从完整技能目录定向选择。", "Four skill offers prioritize learned skills and eligible fusions. Followers have a separate tab. One free reroll per level, or pay for any eligible skill."))}
+        ${guideCard(uiText("洗点与成长", "Retraining and progression"), uiText("洗点保留等级、装备、随从和职业初始技能，返还已投入技能等级；合成也返还技能等级，不返还已献祭随从。20 级后怪物更强，经验更多；后期升级需求改为平滑增长。", "Retraining keeps level, gear, followers and class starters. Invested and consumed fusion ranks are refunded; sacrificed followers are not. After level 20, tougher enemies award more XP, with a smoother late-game XP curve."))}
         ${guideCard(t("survivalLoop"), t("survivalLoopBody"))}
       </div>
     </section>
@@ -9934,6 +10218,7 @@ async function continueGame() {
   pausePanel?.classList.add("hidden");
   if (classPanel) classPanel.classList.add("hidden");
   syncHud();
+  if (state.pendingLevelChoices > 0) openLevelChoices("skills", state.upgradeOfferIds);
 }
 
 window.addEventListener("keydown", e => {
@@ -9952,7 +10237,8 @@ window.addEventListener("keydown", e => {
     else openGuide();
   }
   if (isKeyAction(e.code, "interact")) {
-    if (canOpenSacrificeAltar()) openSacrificeAltar();
+    if (canOpenRespecNpc()) openRespecNpc();
+    else if (canOpenSacrificeAltar()) openSacrificeAltar();
     else if (canOpenBlackMarket()) {
       state.blackMarket.wasNear = true;
       openBlackMarket();

@@ -1,4 +1,4 @@
-const CACHE_NAME = "elemental-survival-v20261003-poison-assets";
+const CACHE_NAME = "elemental-survival-v20261004-progression-camp";
 const APP_SHELL = ["./", "./index.html", "./styles.css", "./game.js", "./manifest.webmanifest"];
 
 self.addEventListener("install", event => {
