@@ -118,8 +118,8 @@ strong{background:#b83215;padding:.14em .36em;color:#fff2c8;margin-right:.5em}
  <section id="panel" role="dialog" aria-modal="true" aria-labelledby="heading">
   <h2 id="heading"></h2>
   <div id="manual">
-   <p><strong>跑酷</strong>点屏幕或按空格跳跃，可二段跳。下滑或按 ↓ 快速下落，避开木箱和火焰。</p>
-   <p><strong>烤鸭</strong>吃下起飞。反复点按扇翅，松开下坠。沿炒饭躲开飞机，别撞地！</p>
+   <p><strong>跑酷</strong>点屏幕或按空格跳跃。遇到宽火区，跳到最高点再跳一次。按 ↓ 或下滑快速落地。</p>
+   <p><strong>烤鸭</strong>经过自动起飞。连续点按扇翅，沿炒饭躲开飞机，别撞地！</p>
    <p><strong>烤苹果</strong>吃下回到地面，错过可等下一颗。</p>
    <p><strong>冲刺</strong>集齐 <span id="cost"></span> 碗无敌 <span id="duration"></span> 秒，空中也有效。每米 1 分，每碗 10 分，冲刺期间只加分。</p>
   </div>
@@ -302,18 +302,41 @@ function bomb(x,y){
  box(-4,3,9,4,'#f94017');box(-4,3,9,1,'#ffbd19');box(-1,10,3,2,'#ffe468');
  ctx.restore()
 }
+function wideMarker(x,y,w){
+ const left=x-w/2;
+ box(left,y+3,w,7,ink);
+ for(let i=1;i<w-5;i+=9){
+  for(let j=0;j<5;j++)box(left+i+4-j,y+4+j,4,1,'#ffbf27')
+ }
+ for(const side of [-1,1]){
+  const tip=x+side*w/2;
+  box(tip-2,y-20,4,30,ink);box(tip-1,y-19,2,26,'#ffd42e');
+  for(let i=0;i<2;i++){
+   const top=y-24-i*7;
+   for(const d of [-1,1]){
+    line(tip,top,tip+d*5,top+4,4,ink);
+    line(tip,top,tip+d*5,top+4,2,'#fff06c')
+   }
+  }
+ }
+ box(x-24,y,48,14,ink);box(x-23,y+1,46,12,'#a42a14');
+ ctx.save();ctx.fillStyle='#ffefa7';ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.font='900 9px "Microsoft YaHei",sans-serif';ctx.fillText('二段跳',round(x),y+7);ctx.restore()
+}
 function fire(x,y,w,age){
  const h=age<.42?Math.max(0,1-age/.42):0;
- const gradient=ctx.createRadialGradient(x,y,1,x,y,48+30*h);
+ const radius=48+30*h;
+ ctx.save();ctx.translate(x,y);ctx.scale(Math.max(1,w/67),1);
+ const gradient=ctx.createRadialGradient(0,0,1,0,0,radius);
  gradient.addColorStop(0,'#ffbb42e5');gradient.addColorStop(.5,'#ff5100a6');gradient.addColorStop(1,'#ff651600');
- box(x-85,y-85,170,110,gradient);
+ box(-85,-85,170,110,gradient);ctx.restore();
  for(let i=0;i<8;i++){
   let p=(age*.94+i*.183)%1;
   oval(x+cos(i*9)*(w*.4+p*7)-p*9,y-p*65-4,round(7+p*7),round(7+p*5),'rgba(44,38,53,'+((1-p)*.6)+')')
  }
  oval(x,y,w/2+4,5,'#652c29');
  for(let j=0;j<4;j++)for(let i=0;i<=w;i+=3){
-  let f=clock*15+i,p=abs(i-w/2)/(w*.5);
+  const f=clock*15+i,p=w>105?Math.min(1,abs(i-w/2)/(w*.5))**4:abs(i-w/2)/(w*.5);
   let top=(1-p*.58)*(28+9*sin(f*.86)+6*cos(f*1.5)+h*44)*[1,.83,.56,.32][j];
   let c=['#bd1724','#fc481c','#ffb51b','#fff680'][j];
   for(let t=0;t<top;t+=3)box(x-w/2+i-2+sin(t*.3+f)*1.3-t*.13,y-t-2,5,4,c)
@@ -502,7 +525,6 @@ function land(){
  // A clear landing stretch with no pending bomb impacts.
  nextHazard=dist+v*2.55;
  for(let i=0;i<4;i++)foods.push({x:dist+v*(.85+i*.225),h:21});
- if(hazardIndex%5===0)hazardIndex++;
  extendRoute();sfx('land');tip('烤苹果 · 回到地面跑酷',2);
  burst(X,Y-alt-26,20,['#fff6b2','#ff8e38','#ff4326'])
 }
@@ -695,6 +717,13 @@ function layout(){
  X=portrait?58:92;Y=portrait?round(H*.74):231;ctx.imageSmoothingEnabled=false;
 }
 const velocity=x=>132+Math.min(69,x*.00575);
+const footRadius=7;
+// Including the feet, one jump clears 23px for about 0.71 s.
+// A second press near the apex extends that to about 1.30 s.
+function fireWidth(v,wide,k){
+ const seconds=wide?.95+.10*seeded(k+9):.54+.035*seeded(k+1);
+ return 2*round(v*seconds/2-footRadius)
+}
 function world(){
  objects=[];foods=[];debris=[];
  setFlight(false);nextHazard=400;hazardIndex=0;
@@ -709,22 +738,31 @@ function extendRoute(){
  while(nextHazard<dist+1060){
   const x=nextHazard,k=hazardIndex++;
   let v=velocity(x);
-  let type=(k%7===2||k%7===5)?'crate':'bomb';
+  const wide=k%5===1||k%5===4;
+  const type=!wide&&(k%7===2||k%7===5)?'crate':'bomb';
   let h=type==='crate'?(k>9&&k%2===0?48:24):26;
-  let w=type==='crate'?26:42+2*Math.floor(seeded(k+1)*6);
-  const tall=k>5&&(k%5===3||k%8===4);
-  objects.push({x,type,w,h,age:-1,flight:-1,hit:false,launch:Math.min(232,v*1.64),v});
-  if(tall){
+  const w=type==='crate'?26:fireWidth(v,wide,k);
+  const tall=!wide&&k>5&&(k%5===3||k%8===4);
+  // Start the fall relative to the near edge, before the player needs to jump.
+  const launch=v*1.22+w/2+footRadius;
+  objects.push({x,type,w,h,wide,age:-1,flight:-1,hit:false,launch,v});
+  if(wide){
+   [62,86,91,123,144,135,98,57].forEach((height,i)=>add(x+v*(i*.155-.55),height))
+  }else if(tall){
    [65,96,126,142,133].forEach((h,i)=>add(x+v*.19*(i-2),h));
   }else{
    for(let i=-2;i<=2;i++)add(x+i*.157*v,85-9*i*i);
   }
   let gap=v*(k<4?2.64:Math.max(1.43,2.25-k*.016)+.46*seeded(k*62+15));
-  if(tall)gap=Math.max(gap,2.25*v);
+  if(tall||wide)gap=Math.max(gap,2.25*v);
+  if((k+1)%5===1||(k+1)%5===4)gap=Math.max(gap,2.05*v);
   const duck=k%5===0;
   if(duck){
    gap=Math.max(gap,v*2.64);
-   foods.push({x:x+gap*.5,h:83,type:'duck'})
+   foods.push({x:x+gap*.5,h:23,type:'duck'});
+   // The duck ends this ground section. Do not arm a bomb past it.
+   nextHazard=Infinity;
+   break
   }
   if(gap>v*1.86)for(let i=0;i<2;i++)add(x+gap*.56+i*32,21);
   nextHazard+=gap
@@ -824,7 +862,10 @@ function tick(dt){
   if(before>1.5&&dash<=1.5){tip(flying?'冲刺即将结束，注意航线！':'冲刺即将结束，准备起跳！',1.5);sfx('warning')}
   if(!dash){
    // Clear the exit lane so control never returns inside an obstacle.
-   for(const o of objects)if(!o.hit&&o.x>=dist-36&&o.x-dist<velocity(dist)*.52)smash(o);
+   for(const o of objects){
+    const edge=o.w/2+footRadius;
+    if(!o.hit&&o.x+edge>=dist&&o.x-edge-dist<velocity(dist)*.52)smash(o)
+   }
    tip('冲刺结束',.65)
   }
  }
@@ -832,8 +873,8 @@ function tick(dt){
  // Pickups take priority when the last bowl and an obstacle coincide.
  for(const f of foods){
   if(f.type==='duck'){
-   if(abs(f.x-dist)<23&&abs(f.h-alt-25)<27){takeOff();return}
-   if(!f.shown&&f.x-dist<173){f.shown=true;if(!dash)tip('跳起吃烤鸭，进入飞行模式',1.45)}
+   if(f.x-dist<=17){takeOff();return}
+   if(!f.shown&&f.x-dist<speed*.91){f.shown=true;tip('前方烤鸭 · 经过自动起飞',1.1)}
    continue
   }
   if(!f.taken&&abs(f.x-dist)<=19&&abs(f.h-(alt+22))<=25)collect(f)
@@ -842,6 +883,9 @@ function tick(dt){
   let d=o.x-dist;
   if(o.hit||d>W+180||d<-150)continue;
   if(o.type==='bomb'){
+   if(o.wide&&!o.notified&&d>o.w/2&&d-o.w/2<o.v*1.12&&!dash){
+    o.notified=true;tip('宽火区 · 跳到最高点再跳一次',1.88)
+   }
    if(o.flight<0&&d<=o.launch){o.flight=0;sfx('drop')}
    if(o.flight>=0){
     o.flight+=dt*speed/velocity(dist);
@@ -852,7 +896,7 @@ function tick(dt){
     if(o.age>=0)o.age+=dt;
    }
   }
-  if(alt<o.h-3&&abs(d)<o.w/2+7&&(o.type==='crate'||o.age>=0)){hurt(o);if(mode!=='run')return}
+  if(alt<o.h-3&&abs(d)<o.w/2+footRadius&&(o.type==='crate'||o.age>=0)){hurt(o);if(mode!=='run')return}
  }
 }
 function warning(x,o){
@@ -897,15 +941,20 @@ function scene(){
    if(ax>-83&&ax<W+48)plane(ax,ay,portrait?.85:1);
    if(o.hit)continue;
    if(o.age<0){
-    if(t>=-.36&&x<W+30)warning(x,o);
+    if(t>=-.36&&x-o.w/2<W)warning(x,o);
     if(t>=0){
      let a=t/.74;bomb(x+33*(1-a),s+14+(Y-s-26)*a*a)
     }
-   }else if(x>-42)fire(x,Y,o.w,o.age)
+   }else if(x+o.w/2>-8)fire(x,Y,o.w,o.age);
+   if(o.wide&&t>=-.36)wideMarker(x,Y,o.w)
   }
   for(let f of foods){
    let x=X+f.x-dist;
-   if(f.type==='duck'){if(x>-38&&x<W+38)special(x,Y-f.h,'duck');continue}
+   if(f.type==='duck'){
+    const pull=clamp((X+72-x)/55,0,1);
+    if(x<W+38)special(x,Y-f.h-alt*pull*pull,'duck');
+    continue
+   }
    if(!f.taken&&x>-21&&x<W+24)bowl(x,Y-f.h+sin(clock*4+x*.032)*2)
   }
   oval(X,Y+2,round(16-alt*.055),2,'#3048709c');
