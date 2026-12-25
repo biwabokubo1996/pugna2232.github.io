@@ -93,9 +93,9 @@ h2{margin:0;color:#ffe477;letter-spacing:.08em;text-shadow:0 3px #852f39;font-si
 <div id="veil" hidden><section class="panel" role="dialog" aria-modal="true" aria-labelledby="heading">
 <h2 id="heading">玩法说明</h2>
 <div id="instructions">
-<p><canvas id="good"></canvas><span>你是蓝色星球，吃掉带<strong>青色光圈</strong>的小星球就能长大。连续吞噬有额外加分。</span></p>
-<p><canvas id="bad"></canvas><span>躲开带<span style="color:#ff978e">红色警示</span>的大星球。等你比它大了，就能反过来吞掉它。</span></p>
-<p><canvas data-icon="phone"></canvas><span>拿稳手机开始游戏，再轻轻倾斜。点准星可重新校准。也可以拖动屏幕或按方向键、WASD。</span></p>
+<p><canvas id="good"></canvas><span>你是蓝色星球。追上带<strong>青色光圈</strong>的小星球，吃掉它们长大，连续吞噬最高 5 倍分。</span></p>
+<p><canvas id="bad"></canvas><span>躲开<span style="color:#ff978e">红圈大星球</span>，冒出感叹号就要追你了。长得比它大后，你就能吃掉它。</span></p>
+<p><canvas data-icon="phone"></canvas><span>倾斜手机移动，点准星重新校准。也可按住想去的位置，或用方向键、WASD。</span></p>
 </div>
 <p id="summary" hidden><b id="scoreFinal"></b><span id="details"></span></p>
 <p id="sensorState" hidden></p>
@@ -267,6 +267,7 @@ function layout(){
  lastWidth=w;lastHeight=h;
  portrait=w<=h;const ratio=min(window.devicePixelRatio||1,2,1600/max(w,h),900/min(w,h));
  W=canvas.width=round(w*ratio);H=canvas.height=round(h*ratio);U=min(W,H);c.imageSmoothingEnabled=false;
+ arenaTop=round(max($('bar').getBoundingClientRect().bottom,.07*h)*H/h+U*.025);
  const sw=round(W/2.6),sh=round(H/2.6);
  background=sheet(sw,sh);const g=background.getContext('2d'),map=g.createImageData(sw,sh);
  for(let j=0;j<sh;j++)for(let i=0;i<sw;i++){
@@ -360,41 +361,95 @@ $('sound').onclick=()=>{muted=!muted;save('mute',+muted);soundUI();audioOn();chi
 function toast(str,seconds=2){$('toast').textContent=str;$('toast').hidden=false;toastTime=seconds}
 let toastTime=0;
 const ranks=['小行星','矮行星','岩石行星','超级地球','冰巨星','气态巨星','褐矮星','恒星','红巨星','超巨星'];
-let bodies=[],particles=[],popups=[],vx=0,vy=0,scrollX=0,scrollY=0,zoom=1,score=0,eaten=0,growth=0,combo=0,comboTime=0,pulse=0,age=0,dead=0,level=1,high=false;
+let bodies=[],particles=[],popups=[],vx=0,vy=0,arenaTop=0,score=0,eaten=0,growth=0,combo=0,comboTime=0,pulse=0,age=0,dead=0,level=1,high=false;
 const rnd=(a,b)=>a+Math.random()*(b-a);
 function hud(){
  $('score').textContent=score;$('best').textContent=best;
  $('rank').textContent='LV.'+level;$('sizeName').textContent=ranks[min(level-1,ranks.length-1)];
  $('fill').style.width=100*(growth%1)+'%'
 }
-const base=()=>U*(portrait?.054:.044)*(1+.22*(1-Math.exp(-growth*.65)));
-const unit=()=>base()*zoom;
-const centerX=()=>W*.5-vx*unit()*.22,centerY=()=>H*.53-vy*unit()*.22;
-function add(x,y,r,k){
- const a=rnd(0,tau),s=rnd(.32,1.52)*(r>1?.72:1);
- bodies.push({x,y,r,k,vx:cos(a)*s,vy:sin(a)*s,phase:rnd(0,tau)})
+// Fixed playfield. Coordinates and radii share the same scale for the full round.
+let px=0,py=0,radius=1,spawnTime=0;
+const unit=()=>U/21;
+const bounds=()=>({w:W/(2*unit()),h:(H-arenaTop)/(2*unit())});
+const centerX=()=>W*.5+px*unit(),centerY=()=>(H+arenaTop)*.5+py*unit();
+function add(x,y,r,k,side){
+ const dir=side||(x>0?-1:1),cruise=rnd(2.35,3.65)*(r>radius?.73:1);
+ const o={x,y,r,k,dir,cruise,vx:dir*cruise,vy:rnd(-.45,.45),phase:rnd(0,tau),hunt:0,cool:rnd(.7,2.1),life:0};
+ bodies.push(o);return o
 }
 function populate(initial){
- const w=W/base()/2+6,h=H/base()/2+6;
- bodies=bodies.filter(o=>abs(o.x)<w+1&&abs(o.y)<h+1&&o.r>.19);
- const target=min(135,round((w*h)*.135));
- for(let i=0;i<target*3&&bodies.length<target;i++){
-  const bad=Math.random()<min(.33,.21+.015*level);
-  const r=bad?rnd(1.16,2.42):rnd(.32,.86);
-  let x=rnd(-w,w),y=rnd(-h,h);
-  if(!initial){
-   if(Math.random()<w/(w+h))y=(Math.random()<.5?-1:1)*rnd(h-1.7,h);
-   else x=(Math.random()<.5?-1:1)*rnd(w-1.7,w)
-  }
-  if(hypot(x,y)<(bad?6.5:2.1)+r||bodies.some(o=>(o.x-x)**2+(o.y-y)**2<(o.r+r+.6)**2))continue;
-  add(x,y,r,bad?[2,3,5][floor(rnd(0,3))]:[1,4,6,3,5][floor(rnd(0,5))])
+ const {w,h}=bounds();
+ const target=clamp(round(4*w*h/(43*radius**1.15)),10,30);
+ const dangerLimit=max(3,round(target*(.205+min(.1,(level-1)*.018))));
+ for(let i=0;i<(initial?120:16)&&bodies.length<target;i++){
+  const danger=bodies.filter(o=>o.r>=radius).length;
+  const bad=danger<dangerLimit&&(danger<2||Math.random()<.36);
+  const r=bad?min(3.85,radius*rnd(1.1,1.91)):max(.41,radius*rnd(.39,.86));
+  const dir=Math.random()<.5?1:-1;
+  const x=initial?rnd(-w+r,w-r):-dir*(w+r+.4),y=rnd(-h+r+.3,h-r-.3);
+  if(hypot(x-px,y-py)<radius+r+(bad?5:1.15))continue;
+  if(bodies.some(o=>hypot(o.x-x,o.y-y)<o.r+r+.8))continue;
+  add(x,y,r,bad?[2,3,5][floor(rnd(0,3))]:[1,4,6,3,5][floor(rnd(0,5))],dir);
+  if(!initial)break
  }
 }
 function startWorld(){
  bodies=[];particles=[];popups=[];
- vx=vy=scrollX=scrollY=score=eaten=growth=combo=comboTime=pulse=age=dead=0;high=false;zoom=level=1;
- add(3.55,-.45,.59,1);add(-2.86,2.6,.46,6);add(-1.9,-4.15,.69,4);add(1.08,4.85,.56,3);
- add(6.7,4.9,1.62,2);add(-6.58,-4.86,1.79,5);populate(true);hud()
+ px=py=spawnTime=vx=vy=score=eaten=growth=combo=comboTime=pulse=age=dead=0;high=false;radius=level=1;
+ add(4.4,-.34,.63,1,-1);add(-3.8,2.9,.53,6,1);add(-2,-4.4,.68,4,1);add(1,5.6,.49,3,-1);
+ add(7.6,5.1,1.64,2,-1);add(-7.1,-5.8,1.74,5,1);populate(true);hud()
+}
+function drift(o,dt){
+ const {w,h}=bounds(),dx=px-o.x,dy=py-o.y,d=hypot(dx,dy)||.001;
+ const gap=d-radius-o.r,large=o.r>=radius;
+ o.life+=dt;o.cool-=dt;
+ let tx=o.dir*o.cruise,ty=sin(age*1.58+o.phase)*.94;
+ if(!large){
+  o.hunt=0;
+  if(gap<2.9){
+   // Smaller planets scatter, but are slower than the player.
+   const flight=clamp((3-gap)*.57,0,1);
+   tx=tx*(1-flight)-dx/d*4.25*flight;
+   ty=ty*(1-flight)-dy/d*4.25*flight
+  }
+ }else{
+  if(age>2.5&&o.cool<=0&&gap<4.35&&o.hunt===0&&abs(o.x)<w-o.r
+    &&!bodies.some(b=>b.hunt>0)){
+   o.hunt=1.85;o.cool=5.6
+  }
+  if(o.hunt>0){
+   const speed=o.hunt>1.5?.4:3.32+min(.98,.11*level);
+   tx=dx/d*speed;ty=dy/d*speed;
+   o.hunt=max(0,o.hunt-dt);
+   if(!o.hunt)o.dir=dx<0?-1:1
+  }
+ }
+ const edge=h-o.r-.2;
+ if(o.y>edge-.6)ty=min(ty,-1.12);
+ if(o.y<.6-edge)ty=max(ty,1.12);
+ const follow=1-Math.exp(-dt*5.4);
+ o.vx+=(tx-o.vx)*follow;o.vy+=(ty-o.vy)*follow;
+ o.x+=o.vx*dt;o.y=clamp(o.y+o.vy*dt,-edge,edge)
+}
+function interact(dt){
+ for(let i=0;i<bodies.length;i++){
+  const a=bodies[i];
+  for(let j=0;j<i;j++){
+   const b=bodies[j],x=a.x-b.x,y=a.y-b.y,sum=a.r+b.r;
+   if(abs(x)>sum||abs(y)>sum)continue;
+   const d=hypot(x,y)||.001;
+   if(d>=sum)continue;
+   const hunter=a.r>b.r?a:b,prey=hunter===a?b:a;
+   if(hunter.r>=radius&&hunter.r>prey.r*1.32&&d<sum*.82){
+    sparks(prey,5);
+    hunter.r=min(3.85,sqrt(hunter.r**2+.16*prey.r**2));
+    bodies.splice(prey===a?i:j,1);i--;break
+   }
+   const f=(sum-d)*min(.48,dt*5)/d;
+   a.x+=x*f;a.y+=y*f;b.x-=x*f;b.y-=y*f
+  }
+ }
 }
 function sparks(o,n){
  for(let i=0;i<n;i++){
@@ -404,18 +459,16 @@ function sparks(o,n){
 }
 function eat(o){
  eaten++;combo=comboTime>0?min(5,combo+1):1;comboTime=2.5;
- const value=round(10+40*o.r*o.r)*combo;score+=value;
+ const value=round(10+40*(o.r/radius)**2)*combo;score+=value;
  pulse=.24;chime([523,659,784,988,1175][combo-1],0,.15,.09);chime(1050+combo*90,.054,.115);
  sparks(o,16);popups.push({x:o.x,y:o.y-1,left:.79,text:'+'+value+(combo>1?'  ×'+combo:'')});
- // Absorb 52% of the area and express the world in units of the new radius.
- const ratio=sqrt(1+o.r*o.r*.52);
- growth+=Math.log2(ratio);zoom*=ratio;
- for(const item of bodies){item.x/=ratio;item.y/=ratio;item.r/=ratio}
- for(const item of particles){item.x/=ratio;item.y/=ratio}
+ growth+=Math.log2(sqrt(1+.52*(o.r/radius)**2));
+ radius=1+1.65*(1-Math.exp(-.82*growth));
+ for(const b of bodies)if(b.r<radius)b.hunt=0;
  if(floor(growth)+1>level){
   level=floor(growth)+1;
   toast('进化！  LV.'+level+'  '+ranks[min(level-1,ranks.length-1)],1.5);
-  [659,830,988,1318].forEach((n,i)=>chime(n,i*.076,.2,.094));sparks({x:0,y:0,k:0},24)
+  [659,830,988,1318].forEach((n,i)=>chime(n,i*.076,.2,.094));sparks({x:px,y:py,k:0},24)
  }
  if(score>best){high=true;best=score;save('best',best)}
  hud()
@@ -423,49 +476,38 @@ function eat(o){
 function die(){
  mode='dying';dead=.64;
  clearInput();$('toast').hidden=true;
- sparks({x:0,y:0,k:0},46);chime(420,0,.57,.15,61);
+ sparks({x:px,y:py,k:0},46);chime(420,0,.57,.15,61);
  if(mobile&&navigator.vibrate)try{navigator.vibrate(65)}catch{}
 }
-function moveBits(dt,dx,dy){
- for(const p of particles){p.x+=(p.vx*dt-dx);p.y+=(p.vy*dt-dy);p.left-=dt}
+function moveBits(dt){
+ for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.left-=dt}
  particles=particles.filter(p=>p.left>0);
- for(const p of popups){p.x-=dx*.32;p.y-=dt*1.7+dy*.32;p.left-=dt}
+ for(const p of popups){p.y-=dt*1.7;p.left-=dt}
  popups=popups.filter(p=>p.left>0)
 }
 function step(dt){
- if(mode==='dying'){dead-=dt;moveBits(dt,0,0);if(dead<=0)show('lost');return}
+ if(mode==='dying'){dead-=dt;moveBits(dt);if(dead<=0)show('lost');return}
  if(mode!=='run')return;
  age+=dt;toastTime-=dt;if(toastTime<=0)$('toast').hidden=true;
  pulse=max(0,pulse-dt);comboTime=max(0,comboTime-dt);
- const [ix,iy]=direction(),s=6.7+min(level*.08,.95),ease=1-Math.exp(-dt*6.6);
+ const [ix,iy]=direction(),s=9.6+min(level*.12,1.2),ease=1-Math.exp(-dt*11);
  vx+=(ix*s-vx)*ease;vy+=(iy*s-vy)*ease;
- const dx=vx*dt,dy=vy*dt;
- scrollX+=dx*base();scrollY+=dy*base();zoom+=(1-zoom)*(1-Math.exp(-dt*2.9));
- moveBits(dt,dx,dy);
- for(const o of bodies){
-  o.x+=o.vx*dt-dx;o.y+=o.vy*dt-dy;
-  const d=hypot(o.x,o.y);
-  if(o.r<1&&d<1.5+o.r){o.x*=1-3.4*dt;o.y*=1-3.4*dt}
- }
- // Nudge overlapping drifters apart without teleporting the player.
- for(let i=0;i<bodies.length;i++){
-  const a=bodies[i];
-  for(let j=0;j<i;j++){
-   const b=bodies[j],x=a.x-b.x,y=a.y-b.y,m=a.r+b.r+.12;
-   if(abs(x)>m||abs(y)>m)continue;
-   const d=hypot(x,y)||.001;if(d>=m)continue;
-   const f=(m-d)*min(.45,dt*4)/d;
-   a.x+=x*f;a.y+=y*f;b.x-=x*f;b.y-=y*f
-  }
- }
+ const {w,h}=bounds();
+ px=clamp(px+vx*dt,-w+radius+.25,w-radius-.25);
+ py=clamp(py+vy*dt,-h+radius+.38,h-radius-.25);
+ moveBits(dt);
+ for(const o of bodies)drift(o,dt);
  for(let i=bodies.length-1;i>=0;i--){
   const o=bodies[i];
-  if(o.r<1&&hypot(o.x,o.y)<1+.68*o.r){bodies.splice(i,1);eat(o)}
+  if(o.r<radius&&hypot(o.x-px,o.y-py)<radius+.84*o.r){bodies.splice(i,1);eat(o)}
  }
  for(const o of bodies){
-  if(o.r>=1&&hypot(o.x,o.y)<.92*(o.r+1)){die();return}
+  if(o.r>=radius&&hypot(o.x-px,o.y-py)<.93*(o.r+radius)){die();return}
  }
- populate(false)
+ interact(dt);
+ bodies=bodies.filter(o=>abs(o.x)<w+o.r+1.3&&o.life<32);
+ spawnTime-=dt;
+ if(spawnTime<=0){populate(false);spawnTime=.21}
 }
 function ring(x,y,r,danger){
  const w=max(1.4,U*.003),q=r+max(3,w*1.8);
@@ -483,15 +525,33 @@ function label(str,x,y,size,col){
  c.textAlign='center';c.font='bold '+round(size)+'px Consolas, monospace';c.strokeStyle=ink;c.lineWidth=max(2,size*.23);c.lineJoin='round';c.strokeText(str,x,y);c.fillStyle=col;c.fillText(str,x,y)
 }
 function scene(){
- sky(scrollX,scrollY);const u=unit(),X=centerX(),Y=centerY();
+ sky(px*unit()*.45,py*unit()*.45);
+ const u=unit(),X=centerX(),Y=centerY(),cx=W/2,cy=(H+arenaTop)/2;
+ rect(c,0,0,W,arenaTop,'#080d2cd6');
+ rect(c,0,arenaTop-1,W,1,'#6986da65');
+ c.save();c.beginPath();c.rect(0,arenaTop,W,H-arenaTop);c.clip();
  for(const o of bodies){
-  const x=X+u*o.x,y=Y+u*o.y,r=u*o.r,bad=o.r>=1;
+  const x=cx+u*o.x,y=cy+u*o.y,r=u*o.r,bad=o.r>=radius;
+  if(bad&&(x<0||x>W)){
+   const edge=x<0?0:W,sign=x<0?1:-1;
+   c.globalAlpha=.75+.23*sin(time*12);
+   for(let j=0;j<2;j++)pxLine(c,edge,y+(j?1:-1)*u*.32,edge+sign*u*.34,y,max(2,u*.11),coral);
+   c.globalAlpha=1
+  }
   if(x+r<-10||y+r<-10||x-r>W+10||y-r>H+10)continue;
   if(bad)halo(x,y,r*1.55,'#ec286e80');
-  ring(x,y,r,bad);planet(c,x,y,r,o.k,bad?'bad':'food',x>X?-1:1)
+  const side=clamp(o.vx*.5,-1,1);
+  for(let i=1;i<=3;i++){
+   c.globalAlpha=(4-i)*.17;
+   const tail=r*.94*side+o.vx*u*i*.063;
+   rect(c,x-tail,y-o.vy*u*i*.063+r*.14*sin(o.phase+i+time*8),max(2,r*.21),max(1,r*.09),bad?coral:cyan)
+  }
+  c.globalAlpha=1;
+  ring(x,y,r,bad);planet(c,x,y,r,o.k,bad?'bad':'food',side);
+  if(o.hunt>0)label('!',x,max(arenaTop+.82*u,y-r-.28*u),max(16,u*.84),'#ffce51')
  }
  if(mode!=='dying'&&mode!=='lost'){
-  const r=u*(1+.12*sin(PI*pulse/.24));
+  const r=u*radius*(1+.12*sin(PI*pulse/.24));
   halo(X,Y,r*2.14,'#0aa8fff0');
   for(let i=1;i<9;i++){
    const f=i/9;
@@ -500,23 +560,22 @@ function scene(){
   }
   c.globalAlpha=1;planet(c,X,Y,r,0,'hero',vx*.11);
   c.lineWidth=max(1.6,U*.0036);c.strokeStyle=white;c.beginPath();c.arc(X,Y,r+1,0,tau);c.stroke();
-  const t=Y-r-max(6,u*.23)+sin(time*4)*2;
+  const t=max(arenaTop+u*.43,Y-r-max(6,u*.23)+sin(time*4)*2);
   c.beginPath();c.moveTo(X,t);c.lineTo(X-u*.32,t-u*.4);c.lineTo(X+u*.32,t-u*.4);c.closePath();c.strokeStyle=ink;c.stroke();c.fillStyle='#ffde4e';c.fill()
  }
  for(const p of particles){
-  c.globalAlpha=p.left/p.t;rect(c,X+u*p.x,Y+u*p.y,max(2,u*.15),max(2,u*.15),p.color)
+  c.globalAlpha=p.left/p.t;rect(c,cx+u*p.x,cy+u*p.y,max(2,u*.15),max(2,u*.15),p.color)
  }
  for(const p of popups){
-  c.globalAlpha=min(1,p.left*4);label(p.text,X+p.x*u,Y+p.y*u,clamp(U*.041,16,32),'#ffe779')
+  c.globalAlpha=min(1,p.left*4);label(p.text,cx+p.x*u,cy+p.y*u,clamp(U*.041,16,32),'#ffe779')
  }
  c.globalAlpha=1;
  if(mode==='dying'){c.globalAlpha=dead*.53;rect(c,0,0,W,H,'#ff3950');c.globalAlpha=1}
  if(mode==='run'&&drag){
-  const scale=W/canvas.clientWidth;
-  for(const [x,y,r] of [[drag.x,drag.y,42],[drag.x+drag.dx,drag.y+drag.dy,15]]){
-   c.beginPath();c.arc(x*scale,y*scale,r*scale,0,tau);c.fillStyle='#c1efff38';c.fill();c.strokeStyle='#faffffae';c.lineWidth=2*scale;c.stroke()
-  }
+  c.beginPath();c.arc(drag.x,drag.y,u*.44,0,tau);c.strokeStyle='#a9fdffaf';c.lineWidth=max(1.6,u*.06);c.stroke();
+  sparkle(c,drag.x,drag.y,u*.2,cyan)
  }
+ c.restore()
 }
 function example(id,k,bad){
  const el=$(id),ctx=el.getContext('2d');ctx.clearRect(0,0,84,84);
@@ -529,13 +588,16 @@ let drag=null,active=false,source='',neutral=null,reader=false,lastSample=-Infin
 const screenAngle=()=>Number(screen.orientation?.angle??window.orientation??0);
 function clearInput(){keys.clear();drag=null}
 function direction(){
- if(drag)return [drag.dx/42,drag.dy/42];
+ if(drag){
+  const dx=drag.x-centerX(),dy=drag.y-centerY(),distance=max(unit()*1.75,hypot(dx,dy));
+  return [dx/distance,dy/distance]
+ }
  const has=(a,b)=>Number(keys.has(a)||keys.has(b));
  const x=has('ArrowRight','KeyD')-has('ArrowLeft','KeyA'),y=has('ArrowDown','KeyS')-has('ArrowUp','KeyW');
  if(x||y){const l=hypot(x,y);return [x/l,y/l]}
- if(active&&neutral&&performance.now()-lastSample<900){
+ if(active&&neutral){
   const len=hypot(tiltX,tiltY);
-  if(len>.044){const f=min(1,(len-.044)/.32)/len;return [tiltX*f,tiltY*f]}
+  if(len>.028){const f=min(1,(len-.028)/.27)/len;return [tiltX*f,tiltY*f]}
  }
  return [0,0]
 }
@@ -543,7 +605,7 @@ function recenter(){
  neutral=null;tiltX=tiltY=0;angle=screenAngle();
  if(mode==='run'&&active)toast('拿稳手机，正在校准…',1.5)
 }
-function sense(x,y,kind){
+function sense(x,y,kind,z){
  if(!active||mode!=='run'||!Number.isFinite(x+y))return;
  const now=performance.now();
  if(source==='orientation'&&kind==='motion'&&now-lastSample<1200)return;
@@ -552,22 +614,23 @@ function sense(x,y,kind){
  const sx=x*cos(a)+y*sin(a),sy=y*cos(a)-x*sin(a);
  lastSample=now;
  if(!neutral){
-  neutral={x:sx,y:sy};$('aim').hidden=false;
+  neutral={x:sx,y:sy,z};$('aim').hidden=false;
   toast('已校准 · 倾斜移动，点准星重新校准',2.4);
   return
  }
- tiltX+=(sx-neutral.x-tiltX)*.27;tiltY+=(sy-neutral.y-tiltY)*.27
+ const pitch=(sy*neutral.z-z*neutral.y)/max(.55,hypot(neutral.z,neutral.y));
+ tiltX+=(sx-neutral.x-tiltX)*.5;tiltY+=(pitch-tiltY)*.5
 }
 function orient(e){
  if(e.beta==null||e.gamma==null)return;
  const b=e.beta*PI/180,g=e.gamma*PI/180;
- sense(sin(g)*cos(b),sin(b),'orientation')
+ sense(sin(g)*cos(b),sin(b),'orientation',cos(b)*cos(g))
 }
 function motion(e){
  const a=e.accelerationIncludingGravity;
  if(a?.x==null||a.y==null||a.z==null||hypot(a.x,a.y,a.z)<3)return;
  const sign=a.z>0?-1:1;
- sense(sign*a.x/9.81,-sign*a.y/9.81,'motion')
+ sense(sign*a.x/9.81,-sign*a.y/9.81,'motion',abs(a.z)/9.81)
 }
 let sensorEpoch=0,dragOnly=false;
 async function sensors(){
@@ -597,7 +660,7 @@ function stopSensors(){
 function notifyFallback(){
  const id=sensorEpoch;
  setTimeout(()=>{
-  if(id===sensorEpoch&&mode==='run'&&active&&(!neutral||performance.now()-lastSample>1200)){
+  if(id===sensorEpoch&&mode==='run'&&active&&!neutral){
    toast('未收到倾斜信号 · 拖动移动，暂停可重试',3.6);$('aim').hidden=true
   }
  },2400)
@@ -609,7 +672,7 @@ async function begin(){
  if(mode!=='starting')return;
  startWorld();show('run');chime(523);chime(784,.08);chime(1047,.16);
  if(active){recenter();notifyFallback()}
- else toast(mobile?(denied?'感应未授权 · 拖动屏幕移动':'拖动移动 · 吃青圈，躲红圈'):'方向键或拖动移动 · 吃青圈，躲红圈',3);
+ else toast(mobile?(denied?'感应未授权 · 按住屏幕移动':'按住屏幕移动 · 吃青圈，躲红圈'):'方向键或按住鼠标移动 · 吃青圈，躲红圈',3);
  if(document.hidden)show('pause')
 }
 function show(next){
@@ -628,7 +691,7 @@ function show(next){
   $('scoreFinal').textContent=score+' 分';$('details').textContent='吞噬 '+eaten+' 颗　·　等级 '+level+'　·　最高分 '+best
  }
  if(paused){
-  const signal=active&&neutral&&performance.now()-lastSample<1500;
+  const signal=active&&neutral;
   $('sensorState').textContent=mobile?(signal?'重力感应已开启，手指拖动时优先使用触控。':denied?'未授权重力感应，可在浏览器中允许动作与方向访问，或拖动操作。':'拖动屏幕移动。重力感应需设备和浏览器支持。'):'使用方向键、WASD 或拖动来移动。';
   $('tilt').textContent=signal?'切换为拖动控制':'开启重力感应'
  }
@@ -652,12 +715,11 @@ $('tilt').onclick=async()=>{
 };
 canvas.addEventListener('pointerdown',e=>{
  if(mode!=='run'||!e.isPrimary||e.button!==0)return;
- canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0}
+ canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX*W/canvas.clientWidth,y:e.clientY*H/canvas.clientHeight}
 });
 canvas.addEventListener('pointermove',e=>{
  if(drag?.id!==e.pointerId)return;
- const x=e.clientX-drag.x,y=e.clientY-drag.y,l=max(1,hypot(x,y)/42);
- drag.dx=x/l;drag.dy=y/l
+ drag.x=e.clientX*W/canvas.clientWidth;drag.y=e.clientY*H/canvas.clientHeight
 });
 for(const k of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(k,e=>{if(drag?.id===e.pointerId)drag=null});
 addEventListener('keydown',e=>{
@@ -678,8 +740,11 @@ addEventListener('blur',away);document.addEventListener('visibilitychange',()=>{
 let resizing;
 addEventListener('resize',()=>{clearTimeout(resizing);resizing=setTimeout(()=>{
  if(canvas.clientWidth===lastWidth&&canvas.clientHeight===lastHeight)return;
- const prev=portrait;
- layout();if(active&&prev!==portrait)recenter();render()
+ const prev=portrait,old=bounds();
+ layout();const cur=bounds();
+ px*=cur.w/old.w;py*=cur.h/old.h;
+ for(const o of bodies){o.x*=cur.w/old.w;o.y*=cur.h/old.h}
+ drag=null;if(active&&prev!==portrait)recenter();render()
 },100)});
 function render(){if(['home','help','starting'].includes(mode))homeScene();else scene()}
 let last=0;
