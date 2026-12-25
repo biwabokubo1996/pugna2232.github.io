@@ -120,7 +120,7 @@ strong{background:#b83215;padding:.14em .36em;color:#fff2c8;margin-right:.5em}
   <div id="manual">
    <p><strong>跑酷</strong>点屏幕或按空格跳跃。遇到宽火区，跳到最高点再跳一次。按 ↓ 或下滑快速落地。</p>
    <p><strong>烤鸭</strong>碰到起飞，跳过继续跑。飞行时连点扇翅，躲开飞机，别撞地！</p>
-   <p><strong>烤苹果</strong>碰到降落，从上方或下方绕过就能继续飞。</p>
+   <p><strong>烤苹果</strong>高低交替出现。碰到降落，绕过继续飞。</p>
    <p><strong>冲刺</strong>集齐 <span id="cost"></span> 碗无敌 <span id="duration"></span> 秒，空中也有效。每米 1 分，每碗 10 分，冲刺期间只加分。</p>
   </div>
   <div id="report" hidden>
@@ -500,6 +500,8 @@ function music(){
 
 // Flight uses 144 height units on every screen, independent of the viewport.
 let flying=false,glide=0,wingTime=0,skyIndex=0;
+const lowApple=32,highApple=112;
+let firstApple=lowApple;
 const skyScale=()=> (Y-96)/144;
 const skyY=h=>Y-27-h*skyScale();
 function setFlight(active){
@@ -518,7 +520,9 @@ function takeOff(){
  extendRoute();burst(X,skyY(alt),22,['#fffbe7','#5effff','#ffcb25']);
  sfx('takeoff');tip('连续点按扇翅 · 躲开红色航线',2.65)
 }
-function land(){
+function land(apple){
+ // Continue alternating across flights, ignoring items generated beyond this pickup.
+ firstApple=apple.h===lowApple?highApple:lowApple;
  setFlight(false);alt=alt*skyScale();vy=-64;jumps=1;buffer=0;
  objects=[];foods=[];debris=[];
  const v=velocity(dist);
@@ -541,7 +545,10 @@ function extendSky(){
   const lane=high?35:109;
   for(let k=-2;k<=2;k++)foods.push({x:x+k*36,h:lane+Math.cos(k*1.5)*7});
   const gap=v*2.68;
-  if(high)foods.push({x:x+gap*.5,h:72,type:'apple'});
+  if(high){
+   const h=i%4===1?firstApple:(firstApple===lowApple?highApple:lowApple);
+   foods.push({x:x+gap*.5,h,type:'apple'})
+  }
   nextHazard+=gap
  }
 }
@@ -567,8 +574,8 @@ function flyStep(dt){
   if(f.taken)continue;
   const dx=f.x-dist,dy=abs(f.h-alt);
   if(f.type==='apple'){
-   if(abs(dx)<=24&&dy*skyScale()<=28){land();return}
-   if(!f.shown&&dx<220){f.shown=true;if(!dash)tip('碰烤苹果降落 · 绕过继续飞',1.8)}
+   if(abs(dx)<=24&&dy*skyScale()<=28){land(f);return}
+   if(!f.shown&&dx<220){f.shown=true;if(!dash)tip((f.h===highApple?'高处':'低处')+'烤苹果 · 碰到降落',1.8)}
   }else if(abs(dx)<20&&dy<21)collect(f)
  }
  for(const o of objects){
@@ -699,7 +706,7 @@ function skyBackdrop(scroll){
  for(let x=-round(scroll%20);x<W;x+=20)box(x,Y-1,10,2,'#fff1b8')
 }
 
-const gravity=722,dashCost=30,dashDuration=5;
+const gravity=722,dashCost=50,dashDuration=5;
 $('cost').textContent=dashCost;
 $('duration').textContent=dashDuration;
 let mode='home',life=1,rice=0,charge=0,dash=0,alt=0,vy=0,jumps=0,speed=132,shake=0,runTime=0;
@@ -724,7 +731,7 @@ function fireWidth(v,wide,k){
 }
 function world(){
  objects=[];foods=[];debris=[];
- setFlight(false);nextHazard=400;hazardIndex=0;
+ setFlight(false);firstApple=lowApple;nextHazard=400;hazardIndex=0;
  for(let i=0;i<4;i++)foods.push({x:87+i*36,h:21});
  extendRoute()
 }
