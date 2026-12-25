@@ -106,7 +106,7 @@ strong{background:#b83215;padding:.14em .36em;color:#fff2c8;margin-right:.5em}
 <div id="hud" hidden>
  <div class="vitals"><canvas id="stats" width="44" height="18" aria-label="生命和炒饭"></canvas><b id="count">0</b></div>
  <div class="progress"><div><b id="meters">0</b> 米</div><div class="track"><div id="bar"></div></div><span id="charge"></span></div>
- <span id="airBadge">飞行中 · 遇苹果自动降落</span>
+ <span id="airBadge">飞行中 · 碰烤苹果降落</span>
  <b id="hint"></b>
  <div id="touch"><button id="down" aria-label="快速下落">↓ 下落</button><button id="up" aria-label="跳跃">↑ 跳跃</button></div>
 </div>
@@ -119,8 +119,8 @@ strong{background:#b83215;padding:.14em .36em;color:#fff2c8;margin-right:.5em}
   <h2 id="heading"></h2>
   <div id="manual">
    <p><strong>跑酷</strong>点屏幕或按空格跳跃。遇到宽火区，跳到最高点再跳一次。按 ↓ 或下滑快速落地。</p>
-   <p><strong>烤鸭</strong>经过自动起飞。连续点按扇翅，沿炒饭躲开飞机，别撞地！</p>
-   <p><strong>烤苹果</strong>经过自动降落，飞多高都能吃到。</p>
+   <p><strong>烤鸭</strong>碰到起飞，跳过继续跑。飞行时连点扇翅，躲开飞机，别撞地！</p>
+   <p><strong>烤苹果</strong>碰到降落，从上方或下方绕过就能继续飞。</p>
    <p><strong>冲刺</strong>集齐 <span id="cost"></span> 碗无敌 <span id="duration"></span> 秒，空中也有效。每米 1 分，每碗 10 分，冲刺期间只加分。</p>
   </div>
   <div id="report" hidden>
@@ -500,7 +500,6 @@ function music(){
 
 // Flight uses 144 height units on every screen, independent of the viewport.
 let flying=false,glide=0,wingTime=0,skyIndex=0;
-const appleReach=26;
 const skyScale=()=> (Y-96)/144;
 const skyY=h=>Y-27-h*skyScale();
 function setFlight(active){
@@ -537,17 +536,12 @@ function extendSky(){
  while(nextHazard<dist+1050){
   const i=skyIndex++,x=nextHazard,v=velocity(x);
   // Reserve the opposite side of each pass for a trail of rice.
-  const high=i===1;
+  const high=i%2===1;
   objects.push({type:'plane',x,h:high?137:28,start:high?76:71,hit:false,w:55});
   const lane=high?35:109;
   for(let k=-2;k<=2;k++)foods.push({x:x+k*36,h:lane+Math.cos(k*1.5)*7});
   const gap=v*2.68;
-  if(high){
-   // The apple ends the flight after the second plane, at any altitude.
-   foods.push({x:x+gap*.5,h:72,type:'apple'});
-   nextHazard=Infinity;
-   break
-  }
+  if(high)foods.push({x:x+gap*.5,h:72,type:'apple'});
   nextHazard+=gap
  }
 }
@@ -556,8 +550,6 @@ function course(o,d){
  return o.start+(o.h-o.start)*t*t*(3-2*t)
 }
 function flyStep(dt){
- const apple=foods.find(f=>f.type==='apple');
- if(apple&&apple.x-dist<=appleReach){land();return}
  wingTime=Math.max(0,wingTime-dt);
  if(glide>0){
   glide=Math.max(0,glide-dt);
@@ -575,7 +567,8 @@ function flyStep(dt){
   if(f.taken)continue;
   const dx=f.x-dist,dy=abs(f.h-alt);
   if(f.type==='apple'){
-   if(!f.shown&&dx<220){f.shown=true;if(!dash)tip('前方烤苹果 · 经过自动降落',1.8)}
+   if(abs(dx)<=24&&dy*skyScale()<=28){land();return}
+   if(!f.shown&&dx<220){f.shown=true;if(!dash)tip('碰烤苹果降落 · 绕过继续飞',1.8)}
   }else if(abs(dx)<20&&dy<21)collect(f)
  }
  for(const o of objects){
@@ -609,10 +602,7 @@ function drawFlight(){
  for(const f of foods){
   const x=X+f.x-dist;
   if(!f.taken&&x>-34&&x<W+34){
-   if(f.type==='apple'){
-    const pull=clamp(1-(x-X-appleReach)/96,0,1);
-    special(x,skyY(f.h+(alt-f.h)*pull*pull*(3-2*pull)),'apple')
-   }
+   if(f.type==='apple')special(x,skyY(f.h),'apple');
    else bowl(x,skyY(f.h)+sin(x*.045+clock*5)*2)
   }
  }
@@ -768,7 +758,7 @@ function extendRoute(){
   if(duck){
    gap=Math.max(gap,v*2.64);
    foods.push({x:x+gap*.5,h:23,type:'duck'});
-   // The duck ends this ground section. Do not arm a bomb past it.
+   // Wait until the duck is collected or passed before arming more bombs.
    nextHazard=Infinity;
    break
   }
@@ -881,8 +871,12 @@ function tick(dt){
  // Pickups take priority when the last bowl and an obstacle coincide.
  for(const f of foods){
   if(f.type==='duck'){
-   if(f.x-dist<=17){takeOff();return}
-   if(!f.shown&&f.x-dist<speed*.91){f.shown=true;tip('前方烤鸭 · 经过自动起飞',1.1)}
+   const dx=f.x-dist;
+   if(abs(dx)<=20&&abs(f.h-(alt+22))<=26){takeOff();return}
+   if(dx < -20&&!f.passed){
+    f.passed=true;nextHazard=dist+velocity(dist)*2.35
+   }
+   if(!f.shown&&dx<speed*1.05){f.shown=true;tip('碰烤鸭起飞 · 跳过继续跑',1.25)}
    continue
   }
   if(!f.taken&&abs(f.x-dist)<=19&&abs(f.h-(alt+22))<=25)collect(f)
@@ -959,8 +953,7 @@ function scene(){
   for(let f of foods){
    let x=X+f.x-dist;
    if(f.type==='duck'){
-    const pull=clamp((X+72-x)/55,0,1);
-    if(x<W+38)special(x,Y-f.h-alt*pull*pull,'duck');
+    if(x<W+38)special(x,Y-f.h,'duck');
     continue
    }
    if(!f.taken&&x>-21&&x<W+24)bowl(x,Y-f.h+sin(clock*4+x*.032)*2)
