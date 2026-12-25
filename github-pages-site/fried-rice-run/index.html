@@ -106,7 +106,7 @@ strong{background:#b83215;padding:.14em .36em;color:#fff2c8;margin-right:.5em}
 <div id="hud" hidden>
  <div class="vitals"><canvas id="stats" width="44" height="18" aria-label="生命和炒饭"></canvas><b id="count">0</b></div>
  <div class="progress"><div><b id="meters">0</b> 米</div><div class="track"><div id="bar"></div></div><span id="charge"></span></div>
- <span id="airBadge">飞行中 · 烤苹果降落</span>
+ <span id="airBadge">飞行中 · 遇苹果自动降落</span>
  <b id="hint"></b>
  <div id="touch"><button id="down" aria-label="快速下落">↓ 下落</button><button id="up" aria-label="跳跃">↑ 跳跃</button></div>
 </div>
@@ -120,7 +120,7 @@ strong{background:#b83215;padding:.14em .36em;color:#fff2c8;margin-right:.5em}
   <div id="manual">
    <p><strong>跑酷</strong>点屏幕或按空格跳跃。遇到宽火区，跳到最高点再跳一次。按 ↓ 或下滑快速落地。</p>
    <p><strong>烤鸭</strong>经过自动起飞。连续点按扇翅，沿炒饭躲开飞机，别撞地！</p>
-   <p><strong>烤苹果</strong>吃下回到地面，错过可等下一颗。</p>
+   <p><strong>烤苹果</strong>经过自动降落，飞多高都能吃到。</p>
    <p><strong>冲刺</strong>集齐 <span id="cost"></span> 碗无敌 <span id="duration"></span> 秒，空中也有效。每米 1 分，每碗 10 分，冲刺期间只加分。</p>
   </div>
   <div id="report" hidden>
@@ -500,6 +500,7 @@ function music(){
 
 // Flight uses 144 height units on every screen, independent of the viewport.
 let flying=false,glide=0,wingTime=0,skyIndex=0;
+const appleReach=26;
 const skyScale=()=> (Y-96)/144;
 const skyY=h=>Y-27-h*skyScale();
 function setFlight(active){
@@ -519,7 +520,7 @@ function takeOff(){
  sfx('takeoff');tip('连续点按扇翅 · 躲开红色航线',2.65)
 }
 function land(){
- setFlight(false);alt=Math.min(124,alt*skyScale());vy=-64;jumps=1;buffer=0;
+ setFlight(false);alt=alt*skyScale();vy=-64;jumps=1;buffer=0;
  objects=[];foods=[];debris=[];
  const v=velocity(dist);
  // A clear landing stretch with no pending bomb impacts.
@@ -536,22 +537,27 @@ function extendSky(){
  while(nextHazard<dist+1050){
   const i=skyIndex++,x=nextHazard,v=velocity(x);
   // Reserve the opposite side of each pass for a trail of rice.
-  const high=[false,true,false,false,true,true][i%6],middle=i>2&&i%4===3;
-  const h=middle?72:high?137:28;
-  const start=middle?(high?116:22):(high?76:71),arc=i%3===2?(high?-21:21):0;
-  objects.push({type:'plane',x,h,start,arc,hit:false,w:55});
-  const lane=middle?(high?20:124):high?35:109;
+  const high=i===1;
+  objects.push({type:'plane',x,h:high?137:28,start:high?76:71,hit:false,w:55});
+  const lane=high?35:109;
   for(let k=-2;k<=2;k++)foods.push({x:x+k*36,h:lane+Math.cos(k*1.5)*7});
-  const gap=v*(i<3?2.68:2.33+.42*seeded(i+26));
-  if(i%2===1)foods.push({x:x+gap*.5,h:72,type:'apple'});
+  const gap=v*2.68;
+  if(high){
+   // The apple ends the flight after the second plane, at any altitude.
+   foods.push({x:x+gap*.5,h:72,type:'apple'});
+   nextHazard=Infinity;
+   break
+  }
   nextHazard+=gap
  }
 }
 function course(o,d){
  const t=clamp((260-d)/196,0,1);
- return o.start+(o.h-o.start)*t*t*(3-2*t)+o.arc*sin(Math.PI*t)**2
+ return o.start+(o.h-o.start)*t*t*(3-2*t)
 }
 function flyStep(dt){
+ const apple=foods.find(f=>f.type==='apple');
+ if(apple&&apple.x-dist<=appleReach){land();return}
  wingTime=Math.max(0,wingTime-dt);
  if(glide>0){
   glide=Math.max(0,glide-dt);
@@ -569,8 +575,7 @@ function flyStep(dt){
   if(f.taken)continue;
   const dx=f.x-dist,dy=abs(f.h-alt);
   if(f.type==='apple'){
-   if(abs(dx)<26&&dy<29){land();return}
-   if(!f.shown&&dx<220){f.shown=true;if(!dash)tip('吃烤苹果降落 · 绕开继续飞',1.8)}
+   if(!f.shown&&dx<220){f.shown=true;if(!dash)tip('前方烤苹果 · 经过自动降落',1.8)}
   }else if(abs(dx)<20&&dy<21)collect(f)
  }
  for(const o of objects){
@@ -586,7 +591,7 @@ function drawFlight(){
   if(o.hit)continue;
   const d=o.x-dist,ax=X+d,ay=skyY(course(o,d));
   if(ax>W+74||ax<-75)continue;
-  if(d>43&&d<315&&!foods.some(f=>f.type==='apple'&&f.x>dist-26&&f.x<o.x)){
+  if(d>43&&d<315){
    // The preview and collision check sample the very same trajectory.
    ctx.save();ctx.lineCap='round';ctx.setLineDash([5,5]);ctx.lineDashOffset=-clock*19;
    ctx.beginPath();
@@ -604,7 +609,10 @@ function drawFlight(){
  for(const f of foods){
   const x=X+f.x-dist;
   if(!f.taken&&x>-34&&x<W+34){
-   if(f.type==='apple')special(x,skyY(f.h),'apple');
+   if(f.type==='apple'){
+    const pull=clamp(1-(x-X-appleReach)/96,0,1);
+    special(x,skyY(f.h+(alt-f.h)*pull*pull*(3-2*pull)),'apple')
+   }
    else bowl(x,skyY(f.h)+sin(x*.045+clock*5)*2)
   }
  }
