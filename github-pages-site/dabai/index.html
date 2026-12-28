@@ -68,6 +68,32 @@ h2{margin:0;color:#ffda43;font-size:1.9em;text-shadow:0 .11em #802331;font-style
 .touch #actions #jab{width:5.6em;height:5.6em;order:4;background:#b83d38}
 .touch #actions #dash{order:-1;border-color:#7deafe;background:#195494}
 .touch #actions #bark{border-color:#fe947c}
+#veil{grid-template-columns:minmax(0,1fr)}
+#panel.picking{width:min(42em,94%);min-width:0;padding:1em 1.3em 1.1em;background:linear-gradient(145deg,#303767,#181939 72%);border-radius:.7em}
+.picking h2{font-size:2em;letter-spacing:.08em}
+.picking h2:before,.picking h2:after{content:"★";color:#ff9f2e;font-size:.66em;margin:0 .7em;vertical-align:.1em}
+#defeated{color:#f7e9bc;font-size:.93em;margin:.32em 0 1em}
+#cards{display:grid;grid-template-columns:repeat(3,1fr);gap:.82em}
+.perk{position:relative;white-space:normal;display:flex;flex-direction:column;justify-content:flex-start;gap:.44em;background:linear-gradient(#363d71,#1a1b3d);padding:1.1em .68em .98em;border:.14em solid var(--tint);box-shadow:0 .27em #0c0d27,inset 0 .13em #ffffff40;transition:transform .12s}
+.perk:focus-visible{outline-color:var(--tint)}
+.perk .num{position:absolute;top:0;left:0;background:var(--tint);color:#171738;font:900 1.1em Consolas,monospace;min-width:1.64em;padding:.1em .23em;border-radius:.1em 0 .46em 0}
+.perk canvas{width:4.2em;height:4.2em;margin:.12em auto .2em;filter:drop-shadow(0 .18em #10112a)}
+.perk strong{color:var(--tint);font-size:1.15em;text-shadow:0 .12em #0b0c24}
+.perk small{padding:.15em .59em;background:#111431;color:#fff5cd;border-radius:.3em;font-size:.82em}
+.detail{font-size:.86em;line-height:1.55;color:#e6edff;text-wrap:balance}
+.choiceTip{color:#c0cffc;font-size:.83em;margin-top:1.45em}
+#panel #earned{font-size:.82em;color:#ffdf72;border-top:1px solid #7795cf66;padding-top:.62em}
+@media(hover:hover){.perk:hover{transform:translateY(-.24em);background:linear-gradient(#434d84,#272b56)}}
+@media(max-aspect-ratio:1/1){
+ #panel.picking{padding:1em;font-size:min(4.1vw,2.9dvh)}
+ #cards{grid-template-columns:1fr;gap:.85em}
+ .perk{display:grid;grid-template-columns:3.3em 1fr auto;grid-template-rows:auto auto;gap:.33em .65em;align-items:center;text-align:left;padding:.92em .65em}
+ .perk canvas{width:3em;height:3em;grid-row:1/3;margin:0}
+ .perk strong{font-size:1.05em}
+ .perk .num{font-size:.78em}
+ .perk small{font-size:.74em}
+ .detail{grid-column:2/4;font-size:.86em}
+}
 @media(max-aspect-ratio:1/1){
  #app{width:100vw;height:100dvh;--u:min(1.8vw,1dvh)}
  #street{object-position:54% 50%}
@@ -126,14 +152,18 @@ h2{margin:0;color:#ffda43;font-size:1.9em;text-shadow:0 .11em #802331;font-style
  <div id="veil" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="headline">
   <h2 id="headline"></h2>
   <div id="manual">
-   <p>向右无限街斗，绕开碰瓷红圈。走进核酸检测亭前的绿圈可回 35 血，每亭限一次，满血不消耗。</p>
+   <p>向右推进，距离越远敌人越强。2000 米起双首领出现。检测亭绿圈回 35 血，每亭限一次，满血保留。</p>
    <div><canvas data-pic="jab"></canvas><b>连击　J</b><span>按住出拳，第三击踢飞对手。</span></div>
    <div><canvas data-pic="chick"></canvas><b>叮咚鸡 K</b><span>沿路弹跳，命中一排居民。</span></div>
    <div><canvas data-pic="bark"></canvas><b>大狗叫 L</b><span>破盾、打断蓄力，震散飞行物。</span></div>
    <div><canvas data-pic="dash"></canvas><b>闪避　空格</b><span>短暂无敌，可以穿过人群。</span></div>
-   <p>方向键、WASD 或摇杆移动，站定自动瞄准。击败首领加 1000 分、回 30 血并重置双技能。</p>
+   <p>方向键、WASD 或摇杆移动。击败每位首领得 1000 分、回 30 血、重置双技能，并三选一强化。</p>
   </div>
-  <div id="result"><strong id="points"></strong><p id="stats"></p></div>
+  <div id="draft" hidden>
+   <div id="defeated"></div><div id="cards"></div>
+   <div class="choiceTip">点击卡片或按 1 / 2 / 3　·　仅本局有效</div>
+  </div>
+  <div id="result"><strong id="points"></strong><p id="stats"></p><p id="earned"></p></div>
   <div id="modalActions"><button class="main" id="primary"></button><button id="back">返回首页</button></div>
  </section></div>
 </main><script>'use strict';
@@ -427,7 +457,7 @@ function follow(){
  cam=max(0,hero.x-W*.31,frontier-W*.72)
 }
 function begin(){
- lastBooth=-1;
+ lastBooth=-1;resetProgress();
  resetButtons();serial=0;hero=actor('hero',startX,(near+far)/2);score=combo=chainTime=shake=hitStop=age=topCombo=ko=0;
  foes=[];shots=[];fx=[];down=0;encounter=null;eliteKO=bossKO=0;level=1;frontier=startX;claims=escaped=serialStreet=cam=0;
  nextX=startX+116;intro=2.1;setMode('run');hero.y=(near+far)/2;follow();populate();tone('wave');render()
@@ -439,7 +469,7 @@ function populate(){
   const lane=i%3===0?.48:i%3===1?.79:.12;
   const o=actor(kind,nextX,far+(near-far)*lane);
   o.idx=i;o.fear=kind==='clerk'||kind==='runner'||(i>1&&!isElder(o)&&!special&&i%6===1);
-  o.dir=-1;o.rest=.32;foes.push(o);
+  o.dir=-1;o.rest=.32;o.leader=true;tune(o);foes.push(o);
   if(kind==='parent')pairedChild(o);
   nextX+=i<2?86:i===2?80:144
  }
@@ -447,7 +477,7 @@ function populate(){
 function advance(dt){
  const old=meters();
  frontier=max(frontier,hero.x);
- score+=(meters()-old)*5;
+ score+=(meters()-old)*5;difficulty(dt);
  if(meters()>recordMeters&&meters()%10===0){recordMeters=meters();save('meters',recordMeters)}
  const zone=1+floor((frontier-startX)/blockSize);
  if(zone>level){
@@ -508,6 +538,7 @@ function resident(o,d,z,dt){
 function hurt(o,amount,dir,power,stun,source){
  if(!targetable(o)||o.inv>0||o.act==='dash')return;
  const self=o===hero,boss=isBoss(o);
+ if(self&&pressure)amount=round(amount*(1+.05*pressure));
  if(o.type==='shield'&&dir===-o.dir&&source!=='bark'&&o.act==='idle'){
   amount=ceil(amount*.28);power*=.14;stun=.04;popup(o.x,o.y-76,'格挡',eliteColor)
  }
@@ -556,13 +587,13 @@ function attack(a,dx,dy){
   const mag=hypot(dx,dy);
   h.ax=mag>.12?dx/mag:h.dir;h.ay=mag>.12?dy/mag:0;
   if(abs(h.ax)>.1)h.dir=sign(h.ax);
-  state(h,'dash',.21);h.slide=0;h.inv=.34;h.dash=cooldown.dash;tone(a);return
+  state(h,'dash',.21);h.slide=0;h.inv=.34+.1*perks.dash;h.dash=skillTime('dash');tone(a);return
  }
  if(abs(dx)>.13)h.dir=sign(dx);else if(toward)h.dir=toward;
  if(a==='jab'){
   h.chain=h.next>0?h.chain%3+1:1;h.next=.64;state(h,'punch',h.chain===3?.38:.255);tone('swing')
  }else{
-  h[a]=cooldown[a];state(h,a,a==='chick'?.36:.48);tone(a);
+  h[a]=skillTime(a);state(h,a,a==='chick'?.36:.48);tone(a);
   if(a==='bark')say(h,'大狗叫！');else say(h,'叮咚鸡！')
  }
 }
@@ -589,18 +620,21 @@ function playerStep(dt){
    fx.push({kind:'slash',dir:h.dir,x:h.x,y:h.y-30,time:0,life:.12});
    for(const o of foes){
     const d=(o.x-h.x)*h.dir;
-    if(d>=-9&&d<=(kick?64:55)&&abs(o.y-h.y)<23)hurt(o,kick?25:14,h.dir,kick?203:33,.28,'jab')
+    if(d>=-9&&d<=(kick?64:55)&&abs(o.y-h.y)<23)hurt(o,kick?25+10*perks.jab:14+6*perks.jab,h.dir,kick?203:33,.28,'jab')
    }
   }
  }else if(h.act==='chick'&&!h.fired&&h.t>=.14){
   h.fired=true;
   const target=foes.filter(o=>targetable(o)&&(o.x-h.x)*h.dir>=0).sort((a,b)=>dist(a,h)-dist(b,h))[0];
-  shots.push({kind:'chick',x:h.x+13*h.dir,y:h.y,z:33,vz:65,speed:229*h.dir,dy:target?clamp((target.y-h.y)*229/max(55,abs(target.x-h.x)),-70,70):0,dir:h.dir,time:0,hits:new Set(),bounce:0})
+  const aim=target?clamp((target.y-h.y)*229/max(55,abs(target.x-h.x)),-70,70):0;
+  for(const drift of (perks.split?[-72,0,72]:[0])){
+   shots.push({kind:'chick',x:h.x+13*h.dir,y:h.y,z:33,vz:65,speed:229*h.dir,dy:aim+drift,dir:h.dir,time:0,hits:new Set(),bounce:0})
+  }
  }else if(h.act==='bark'&&!h.fired&&h.t>=.1){
   h.fired=true;shake=4;
   fx.push({kind:'bark',x:h.x+18*h.dir,y:h.y-32,dir:h.dir,time:0,life:.46});
   const range=o=>{const d=(o.x-h.x)*h.dir;return d>=-17&&d<171&&abs(o.y-h.y)<30+max(0,d)*.4};
-  for(const o of foes)if(range(o))hurt(o,39,h.dir,262,.92,'bark');
+  for(const o of foes)if(range(o))hurt(o,39+14*perks.bark,h.dir,262,.92,'bark');
   shots=shots.filter(o=>o.kind==='chick'||!range(o))
  }
  h.x=max(17,frontier-W*.72+18,h.x);h.y=clamp(h.y,far,near)
@@ -667,7 +701,7 @@ function project(dt){
    if(s.z<=8){s.z=8;s.vz=185;s.bounce++;s.dy*=.4;tone('ding');burst(s.x,s.y-5,gold,3)}
    if(s.y<far||s.y>near){s.y=clamp(s.y,far,near);s.dy*=-.65}
    for(const o of foes)if(targetable(o)&&!s.hits.has(o.id)&&abs(o.x-s.x)<26&&abs(o.y-s.y)<21){
-    s.hits.add(o.id);hurt(o,32,s.dir,108,.44,'chick')
+    s.hits.add(o.id);hurt(o,32+12*perks.chick,s.dir,108,.44,'chick')
    }
   }else{
    if(abs(s.x-hero.x)<18&&abs(s.y-hero.y)<15&&!hero.inv&&hero.act!=='dash'){
@@ -682,6 +716,7 @@ function step(dt){
  shake=max(0,shake-dt*19);
  if(hitStop>0){hitStop-=dt;return}
  age+=dt;intro=max(0,intro-dt);chainTime=max(0,chainTime-dt);if(!chainTime)combo=0;
+ for(const o of foes)if(o.leader)prepareGroup(o);
  playerStep(dt);visitBooth();
  for(const o of foes)enemyStep(o,dt);
  for(let i=0;i<foes.length;i++)for(let j=0;j<i;j++){
@@ -696,7 +731,8 @@ function step(dt){
  for(const p of fx){p.time+=dt;if(p.kind==='bit'){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=213*dt}}
  fx=fx.filter(p=>p.time<p.life);
  if(!hero.hp){down-=dt;if(down<=0)finish(false);return}
- advance(dt)
+ advance(dt);
+ if(pending.length)showPerks()
 }
 
 // Each special attack has a warning, a damage window and a recovery window.
@@ -723,13 +759,15 @@ function specialSlot(i){
 }
 function pairedChild(o){
  const kid=actor('kid',o.x+42,clamp(o.y+18,far,near));
- kid.parent=o;kid.idx=o.idx;kid.rest=.78;kid.juice=2.7;
+ tune(kid);kid.parent=o;kid.idx=o.idx;kid.rest=.78;kid.juice=2.7;
  o.child=kid;foes.push(kid)
 }
 function engage(o){
  if(!o.active){
-  if(o.x>cam+W-14||abs(o.x-hero.x)>min(229,W*.6))return false;
-  o.active=true;say(o,castInfo[o.type]?.[4]||'我是楼长！');
+  const entry=o.entryX??o.x;
+  if(entry>cam+W-14||abs(entry-hero.x)>min(229,W*(o.entryX==null?.6:.44)))return false;
+  o.active=true;
+  if(!o.support)say(o,castInfo[o.type]?.[4]||'我是楼长！');
   if(isBoss(o)){
    encounter=o;o.rest=.72;shake=3;tone('wave')
   }
@@ -746,7 +784,7 @@ function reward(o){
  if(boss){bossKO++;if(hero.hp>0){
   const gain=min(30,hero.maxHp-hero.hp);hero.hp+=gain;
   if(gain)popup(hero.x,hero.y-72,'+'+gain+' HP','#8effa6',true);
-  hero.chick=hero.bark=0
+  hero.chick=hero.bark=0;hero.inv=max(hero.inv,.1);pending.push(o.name)
  }}
  if(elite)eliteKO++;
  popup(o.x,o.y-74,boss?o.name+'退场 +1000':'+'+bonus,gold,true);tone('ko')
@@ -1059,12 +1097,16 @@ function drawBike(o){
   for(let i=0;i<3;i++)l(26+4*i,-57-i,28+6*i,-61-i,2,i%2?cream:gold)
  }
 }
-function bossPanel(o){
- const small=touch&&!tall,ww=small?141:W<400?167:207,x=small?298:W/2-ww/2,y=small?15:tall?63:49;
- block(x-2,y-2,ww+4,26,ink);block(x,y,ww,22,'#432237');
- b(x+3,y+14,ww-6,6,'#713659');b(x+3,y+14,(ww-6)*o.hp/o.maxHp,6,o.angry?'#ff463b':gold);
- for(let j=1;j<4;j++)b(x+3+j*(ww-6)/4,y+14,1,6,ink);
- word('BOSS',x+6,y+7,9,gold,'left',1);word(o.name+(o.angry?(small?'★':' · 狂暴'):''),x+ww/2-4,y+7,10,o.angry?'#ff9974':cream,'center',1);
+function bossPanel(o,index,group){
+ const small=touch&&!tall,pair=group.length>1;
+ const ww=small?141:pair?(tall?148:159):tall?167:207;
+ const x=small?298:pair?W/2+4+(index-1)*(ww+8):W/2-ww/2;
+ const compact=small&&pair,y=compact?5+index*21:small?12:tall?73:49;
+ const bh=compact?4:6,by=compact?12:14;
+ block(x-2,y-2,ww+4,by+bh+6,ink);block(x,y,ww,by+bh+2,'#432237');
+ b(x+3,y+by,ww-6,bh,'#713659');b(x+3,y+by,(ww-6)*o.hp/o.maxHp,bh,o.angry?'#ff463b':gold);
+ for(let j=1;j<4;j++)b(x+3+j*(ww-6)/4,y+by,1,bh,ink);
+ word('BOSS',x+6,y+7,9,gold,'left',1);word(o.name+(o.angry?(small||pair?'★':' · 狂暴'):''),x+ww/2-6,y+7,10,o.angry?'#ff9974':cream,'center',1);
  word(o.hp+'/'+o.maxHp,x+ww-6,y+7,8,ice,'right',1)
 }
 
@@ -1172,6 +1214,130 @@ function backdrop(){
  for(let x=70-cam%108;x<W+80;x+=108){
   g.globalAlpha=.43;b(x-50,near+6,44,2,'#f6ceba');b(x-50,near+8,44,1,'#8b6f8f');g.globalAlpha=1
  }
+}
+
+// Difficulty follows the furthest point reached, independent of the viewport.
+const stages=[
+ [0,'简单','向右出发', '#86ffb7'],
+ [300,'普通','居民数量 +20%', '#70e9ff'],
+ [600,'困难','精英生命 +30%', '#ffda4c'],
+ [1000,'地狱','精英成对出击', '#ffa350'],
+ [1500,'噩梦','首领带精英护卫', '#ff8ea9'],
+ [2000,'全小区暴动','双首领出击，敌人持续增强', '#ff6c62']
+];
+let tier=0,pressure=0,ordinaryCount=0,announcement='',announceTime=0;
+let perks={},pending=[],offers=[];
+function resetProgress(){
+ tier=pressure=ordinaryCount=announceTime=0;announcement='';
+ perks={jab:0,chick:0,bark:0,dash:0,health:0,haste:0,split:0};
+ pending=[];offers=[]
+}
+function tune(o){
+ const factor=(isElite(o)&&tier>=2?1.3:1)*(1+pressure*.10);
+ const hp=round(info[o.type][0]*factor);
+ if(hp!==o.maxHp){
+  o.hp=o.hp?max(1,round(hp*o.hp/o.maxHp)):0;o.maxHp=hp
+ }
+}
+function difficulty(dt){
+ announceTime=max(0,announceTime-dt);
+ const m=meters(),prev=tier;
+ while(tier+1<stages.length&&m>=stages[tier+1][0])tier++;
+ const p=tier===5?1+floor((m-2000)/250):0;
+ if(tier!==prev||p!==pressure){
+  pressure=p;
+  for(const o of foes)if(!o.active)tune(o);
+  announcement=tier!==prev?stages[tier][2]:'敌人生命 +'+p*10+'%  ·  攻击 +'+p*5+'%';
+  announceTime=2.4;tone('wave')
+ }
+}
+// Assemble a pack as it comes into view, not when the map first preloads it.
+function prepareGroup(o){
+ if(!o.leader||o.x>cam+W+20||!o.hp)return;
+ o.leader=false;
+ const side=o.y>=(near+far)/2?.14:.86;
+ function add(kind,dx,lane){
+  const ally=actor(kind,o.x+dx,far+(near-far)*lane);
+  if(isElite(ally)||isBoss(ally)){
+   ally.entryX=o.x;ally.support=true;
+   o.entryX=o.x
+  }
+  ally.idx=o.idx;ally.rest=.55;ally.fear=false;tune(ally);foes.push(ally);
+  if(kind==='parent'){pairedChild(ally);ally.child.support=true}
+ }
+ if(isBoss(o)){
+  if(tier>=4)add(eliteOrder[floor(o.idx/6)%4],-60,.38);
+  if(tier>=5)add(bossOrder[(bossOrder.indexOf(o.type)+1)%4],76,side)
+ }else if(isElite(o)){
+  if(tier>=3)add(eliteOrder[(eliteOrder.indexOf(o.type)+1)%4],60,side)
+ }else if(tier>=1&&++ordinaryCount%5===0){
+  add(roster[floor(rand(0,roster.length))],42,side)
+ }
+}
+function skillTime(k){
+ return k==='dash'?cooldown.dash-.1*perks.dash:cooldown[k]*(1-.12*perks.haste)
+}
+const perkList=[
+ {id:'jab',name:'重拳出击',pic:'jab',color:'#ff9676',text:'每拳伤害 +6，第三击踢腿伤害 +10'},
+ {id:'chick',name:'叮咚鸡强化',pic:'chick',color:'#ffe064',text:'每只叮咚鸡的伤害 +12'},
+ {id:'bark',name:'大狗叫强化',pic:'bark',color:'#ffac5a',text:'每次声波伤害 +14'},
+ {id:'dash',name:'灵活闪避',pic:'dash',color:'#6beaff',cap:4,text:'无敌延长 0.1 秒，闪避冷却减少 0.1 秒'},
+ {id:'health',name:'加厚防护服',pic:'health',color:'#79f6aa',text:'生命上限 +25，同时恢复 25 点生命'},
+ {id:'haste',name:'快速充能',pic:'haste',color:'#bca2ff',cap:5,text:'叮咚鸡和大狗叫的冷却各减少基础值的 12%'},
+ {id:'split',name:'鸡群出动',pic:'chick',color:'#ffe064',cap:1,text:'每次发射 3 只叮咚鸡，向两侧散射'}
+];
+function perkSummary(){
+ return perkList.filter(p=>perks[p.id]).map(p=>p.name+' ×'+perks[p.id]).join('　')
+}
+function perkIcon(canvas,p){
+ icons(canvas,p.pic);
+ const c=canvas.getContext('2d');
+ if(p.id==='health'||p.id==='haste'){
+  g=c;
+  if(p.id==='health'){
+   block(-12,-9,25,21,ink,2);block(-11,-8,23,18,'#0fa585',2);
+   b(-5,-13,11,5,ink);b(-3,-11,7,2,ice);plusMark(0,1,6,cream)
+  }else{
+   oval(0,1,13,13,ink);oval(0,1,11,11,p.color);oval(0,1,9,9,'#4a428b');
+   b(-3,-15,7,3,cream);l(0,1,0,-6,2,cream);l(0,1,5,3,2,cream);shine(-9,-7,4,cream)
+  }
+  g=ctx
+ }
+ if(p.id==='split'){
+  g=c;c.clearRect(-16,-16,32,32);
+  for(const [x,y] of [[-8,-6],[7,-6],[0,6]]){
+   g.save();g.translate(x,y);g.scale(.58,.58);chicken();g.restore()
+  }
+  g=ctx
+ }
+}
+function showPerks(){
+ const pool=perkList.filter(p=>!p.cap||perks[p.id]<p.cap);
+ offers=[];
+ for(let i=0;i<3;i++){
+  const n=floor(rand(0,i===0?3:pool.length));
+  offers.push(pool.splice(n,1)[0])
+ }
+ const root=$('cards');root.replaceChildren();
+ $('defeated').textContent='击败'+pending[0]+'　·　+1000 分'+(pending.length>1?'　·　待选 '+pending.length+' 次':'');
+ for(const [i,p] of offers.entries()){
+  const btn=document.createElement('button');
+  btn.className='perk';btn.style.setProperty('--tint',p.color);
+  btn.innerHTML='<span class="num">'+(i+1)+'</span><canvas></canvas><strong>'+p.name+'</strong><small>Lv.'+perks[p.id]+' → '+(perks[p.id]+1)+'</small><span class="detail">'+p.text+'</span>';
+  perkIcon(btn.querySelector('canvas'),p);btn.onclick=()=>selectPerk(i,btn);
+  root.append(btn)
+ }
+ setMode('pick');tone('restore')
+}
+function selectPerk(i,btn){
+ if(mode!=='pick'||!offers[i]||(btn&&btn.parentNode!==$('cards')))return;
+ const p=offers[i];perks[p.id]++;pending.shift();offers=[];
+ if(p.id==='health'){hero.maxHp+=25;hero.hp+=25}
+ if(p.id==='dash')hero.dash=min(hero.dash,skillTime('dash'));
+ if(pending.length){showPerks();return}
+ hero.inv=max(hero.inv,1.25);hitStop=0;
+ popup(hero.x,hero.y-88,p.name+' Lv.'+perks[p.id],p.color,true);
+ setMode('run');tone('ding')
 }
 
 function layout(){
@@ -1288,6 +1454,7 @@ function tag(o){
   let ty=y-(self?30:boss||elite?30:16);
   if(!self&&abs(hero.x-tx)<tw/2+12)ty=min(ty,hero.y-hero.z-96);
   while(bubbles.some(r=>abs(r.x-tx)<(tw+r.w)/2+2&&abs(r.y-ty)<20))ty-=20;
+  if(ty<55||(!tall&&ty<83&&foes.some(e=>isBoss(e)&&e.active&&e.hp)))return;
   bubbles.push({x:tx,y:ty,w:tw});
   block(tx-tw/2-1,ty-9,tw+2,18,ink);block(tx-tw/2,ty-8,tw,16,self?gold:fallen?'#ff9a61':o.act==='beg'?'#b9f3ff':cream);
   word(o.talk,tx,ty,10,ink,'center',0)
@@ -1311,18 +1478,18 @@ function hud(){
   g.save();g.translate(x+9,y+51);g.rotate(-.09);
   word(combo+' HIT!',0,0,16,gold,'left',3);g.restore()
  }
- const boss=encounter&&encounter.hp>0&&foes.includes(encounter)&&encounter.x>=cam-24&&encounter.x<=cam+W+24?encounter:null;
- if(boss)bossPanel(boss);
- else if(intro>0){
-  const banner=level===1?'平安小区  ·  向右出发 ▶':'第 '+level+' 街区 · '+streetName();
-  g.save();g.globalAlpha=min(1,intro*4);
+ const bosses=foes.filter(o=>isBoss(o)&&o.active&&o.hp>0&&o.x>=cam-24&&o.x<=cam+W+24);
+ if(bosses.length)bosses.slice(-2).forEach(bossPanel);
+ else if(intro>0||announceTime>0){
+  const banner=announceTime>0?announcement:level===1?'平安小区  ·  向右出发 ▶':'第 '+level+' 街区 · '+streetName();
+  g.save();g.globalAlpha=min(1,max(intro,announceTime)*4);
   const yy=tall?82:56;block(W/2-90,yy-13,180,26,'#14132ad9',4);
   b(W/2-80,yy+12,160,1,gold);word(banner,W/2,yy,13,cream);g.restore()
  }
- if(intro<=0){
-  const arrow=W-34+round(3*sin(clock*6)),yy=tall?83:59;
-  block(arrow-21,yy-9,43,18,'#15132dde');word('GO ▶',arrow,yy,11,gold)
- }
+ const [,name,,tint]=stages[tier],ww=tier===5?72:48;
+ const sx=W-ww-6,sy=tall?51:49;
+ block(sx,sy,ww,17,'#15132dee');b(sx+3,sy+3,2,11,tint);
+ word(name+' ▶',sx+ww/2+2,sy+9,9,tint,'center',1);
  if(!tall&&!touch){b(0,H-24,W,24,'#191633de');b(0,H-24,W,1,'#887797')}
 }
 function render(){
@@ -1445,15 +1612,19 @@ function speaker(){
 function iconSound(){icons($('sound').firstElementChild,muted?'mute':'audio')}
 function setMode(m){
  mode=m;resetButtons();
+ const pick=m==='pick';
+ $('panel').classList.toggle('picking',pick);$('draft').hidden=!pick;$('modalActions').hidden=pick;
  const home=m==='home'||m==='help',pause=m==='pause',start=m==='help';
  $('scene').hidden=home;$('home').hidden=!home;$('controls').hidden=home;$('pause').hidden=home;
- $('veil').hidden=m==='home'||m==='run';$('manual').hidden=!start;$('result').hidden=start;
- $('headline').textContent=({help:'玩法说明',pause:'暂停一下',win:'小区通关！',lose:'大白下班了'})[m]||'';
+ $('veil').hidden=m==='home'||m==='run';$('manual').hidden=!start;$('result').hidden=start||pick;
+ $('headline').textContent=({pick:'强化三选一',help:'玩法说明',pause:'暂停一下',win:'小区通关！',lose:'大白下班了'})[m]||'';
  $('primary').textContent=start?'开始游戏':pause?'继续游戏':'再来一局';
  $('record').textContent=high;
  if(!home){
+  $('earned').textContent=perkSummary();$('earned').hidden=!$('earned').textContent;
   $('points').textContent=meters()+' 米 · '+score+' 分';$('stats').textContent='最远 '+max(recordMeters,meters())+' 米　击退 '+ko+' 人　碰瓷 '+claims+' 次　精英 '+eliteKO+'　首领 '+bossKO;
-  layout();render()
+  if(m==='run'&&!hero.ready){layout();hero.ready=true}
+  render()
  }
  if(m==='run')soundOn()
 }
@@ -1462,7 +1633,7 @@ function finish(win){
  if(score>high){high=score;save('high',high)}
  if(win)tone('win');setMode(win?'win':'lose')
 }
-function primary(){if(mode==='pause')setMode('run');else if(mode!=='run')begin()}
+function primary(){if(mode==='pick')return;if(mode==='pause')setMode('run');else if(mode!=='run')begin()}
 $('guide').onclick=()=>setMode('help');$('back').onclick=()=>setMode('home');
 $('pause').onclick=()=>{if(hero.hp&&mode==='run')setMode('pause')};
 $('play').onclick=$('primary').onclick=()=>{soundOn();primary()};
@@ -1484,6 +1655,11 @@ addEventListener('keydown',e=>{
  if(e.metaKey||e.altKey||e.ctrlKey||e.repeat)return;
  const k=e.code;
  if(k==='KeyM'){$('sound').click();return}
+ if(mode==='pick'){
+  if(/^(Digit|Numpad)[123]$/.test(k)){e.preventDefault();selectPerk(+k.slice(-1)-1)}
+  else if(k!=='Tab'&&!(e.target.closest('.perk')&&k==='Enter'))e.preventDefault();
+  return
+ }
  if(k==='Escape'||k==='KeyP'){
   if(mode==='run')$('pause').click();else if(mode==='pause')primary();else if(mode!=='home')setMode('home');return
  }
