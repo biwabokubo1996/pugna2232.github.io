@@ -126,12 +126,12 @@ h2{margin:0;color:#ffda43;font-size:1.9em;text-shadow:0 .11em #802331;font-style
  <div id="veil" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="headline">
   <h2 id="headline"></h2>
   <div id="manual">
-   <p>向右无限街斗。绕开碰瓷红圈，闪避精英蓄力。击败首领加 1000 分、回复 30 血并重置双技能。</p>
+   <p>向右无限街斗，绕开碰瓷红圈。走进核酸检测亭前的绿圈可回 35 血，每亭限一次，满血不消耗。</p>
    <div><canvas data-pic="jab"></canvas><b>连击　J</b><span>按住出拳，第三击踢飞对手。</span></div>
    <div><canvas data-pic="chick"></canvas><b>叮咚鸡 K</b><span>沿路弹跳，命中一排居民。</span></div>
    <div><canvas data-pic="bark"></canvas><b>大狗叫 L</b><span>破盾、打断蓄力，震散飞行物。</span></div>
    <div><canvas data-pic="dash"></canvas><b>闪避　空格</b><span>短暂无敌，可以穿过人群。</span></div>
-   <p>方向键或 WASD 移动。手机用左侧摇杆和右侧按钮。站定时自动面向最近的对手。</p>
+   <p>方向键、WASD 或摇杆移动，站定自动瞄准。击败首领加 1000 分、回 30 血并重置双技能。</p>
   </div>
   <div id="result"><strong id="points"></strong><p id="stats"></p></div>
   <div id="modalActions"><button class="main" id="primary"></button><button id="back">返回首页</button></div>
@@ -399,6 +399,22 @@ function burst(x,y,color=gold,n=9){
 }
 let frontier=0,nextX=0,serialStreet=0,claims=0,escaped=0,recordMeters=0;
 const startX=112,blockSize=960;
+// A booth halfway along each block. The camera limits backtracking to less than a block.
+const boothStart=startX+56*8,boothHeal=35,boothRX=48,boothRY=24;
+let lastBooth=-1;
+const boothY=()=>far+21;
+function visitBooth(){
+ if(hero.hp<=0||hero.hp>=hero.maxHp)return;
+ const i=floor((hero.x-boothStart+blockSize/2)/blockSize);
+ if(i<=lastBooth)return;
+ const dx=(hero.x-boothStart-i*blockSize)/boothRX;
+ if(dx*dx+((hero.y-boothY())/boothRY)**2>1)return;
+ lastBooth=i;
+ const gain=min(boothHeal,hero.maxHp-hero.hp);
+ hero.hp+=gain;
+ fx.push({kind:'restore',x:hero.x,y:hero.y,time:0,life:.84,gain});
+ tone('restore')
+}
 const streets=['平安小区','便民菜场','广场舞角','快递驿站','幸福里','夜宵一条街'];
 const streetName=()=>streets[(level-1)%streets.length];
 const meters=()=>floor((frontier-startX)/8);
@@ -411,6 +427,7 @@ function follow(){
  cam=max(0,hero.x-W*.31,frontier-W*.72)
 }
 function begin(){
+ lastBooth=-1;
  resetButtons();serial=0;hero=actor('hero',startX,(near+far)/2);score=combo=chainTime=shake=hitStop=age=topCombo=ko=0;
  foes=[];shots=[];fx=[];down=0;encounter=null;eliteKO=bossKO=0;level=1;frontier=startX;claims=escaped=serialStreet=cam=0;
  nextX=startX+116;intro=2.1;setMode('run');hero.y=(near+far)/2;follow();populate();tone('wave');render()
@@ -665,7 +682,7 @@ function step(dt){
  shake=max(0,shake-dt*19);
  if(hitStop>0){hitStop-=dt;return}
  age+=dt;intro=max(0,intro-dt);chainTime=max(0,chainTime-dt);if(!chainTime)combo=0;
- playerStep(dt);
+ playerStep(dt);visitBooth();
  for(const o of foes)enemyStep(o,dt);
  for(let i=0;i<foes.length;i++)for(let j=0;j<i;j++){
   const a=foes[i],b=foes[j];
@@ -1051,6 +1068,53 @@ function bossPanel(o){
  word(o.hp+'/'+o.maxHp,x+ww-6,y+7,8,ice,'right',1)
 }
 
+function plusMark(x,y,r,color){
+ const t=round(r*.36);
+ b(x-r,y-t,r*2+1,2*t+1,color);b(x-t,y-r,2*t+1,r*2+1,color)
+}
+function drawBooth(x,used){
+ const mint='#69ffb3',teal='#006862',light='#ecffff',edge='#23406a';
+ const pulse=.5+.5*sin(clock*5);
+ g.save();g.translate(round(x),road+2);
+ oval(0,0,56,5,'#21183784');
+ // Blue-trimmed prefab cabin and illuminated fascia.
+ block(-44,-73,88,74,ink,3);b(-42,-71,84,69,'#b5d6ec');b(-39,-69,78,63,light);
+ b(-41,-9,82,7,'#2583b2');b(-43,-4,86,3,edge);
+ block(-49,-83,98,24,ink,3);block(-47,-81,94,19,used?'#536985':'#00679e',2);
+ b(-44,-81,88,2,used?'#8eafc4':'#64e6ff');b(-45,-63,90,2,edge);
+ plusMark(-35,-71,6,used?ice:mint);word('核酸检测亭',7,-71,12,light,'center',1);
+ b(-37,-59,74,34,edge);b(-35,-57,70,31,'#366996');b(-33,-55,66,25,'#214c73');
+ if(!used){
+  // Attendant, swab and a rack of sample tubes behind the glass.
+  g.save();g.translate(-5,-43+round(sin(clock*3)));g.scale(.86,.86);
+  block(-13,8,27,15,ink);b(-11,10,23,11,light);b(-1,10,3,10,blue);
+  head('hero');g.restore();
+  const wave=round(2*sin(clock*4));
+  l(12,-30,20+wave,-47,2,light);b(19+wave,-49,4,5,'#f6f8ff');
+  block(6,-37,10,10,ink);block(7,-36,8,8,'#5edfff',1);
+  for(let j=0;j<3;j++){const u=-31+5*j;b(u,-36,3,10,light);b(u,-37,4,3,'#ff6262')}
+  b(-32,-31,16,5,'#70d4ff');b(-32,-31,16,2,light);
+  b(24,-38,8,11,'#74dcf3');b(26,-41,4,4,light);b(24,-42,7,2,light);b(25,-35,6,4,light)
+ }else{
+  for(let j=0;j<6;j++){b(-35,-57+5*j,70,4,'#8ba8c5');b(-35,-57+5*j,70,1,'#bdd9ea')}
+ }
+ b(-40,-28,80,5,edge);b(-40,-28,80,2,'#8ce5ff');
+ block(-34,-23,68,16,ink);b(-32,-22,64,13,used?'#435978':teal);
+ word(used?'已使用':'回血 +'+boothHeal,0,-15,10,used?ice:mint,'center',1);
+ if(!used){
+  g.translate(0,boothY()-road-2);
+  g.globalAlpha=.28+pulse*.15;oval(0,0,boothRX,boothRY,'#00ef87');g.globalAlpha=1;
+  g.beginPath();g.ellipse(0,0,boothRX,boothRY,0,0,PI*2);
+  g.lineWidth=3;g.strokeStyle='#00685f';g.stroke();g.lineWidth=1.6;g.strokeStyle=mint;g.stroke();
+  const y=round(2*pulse);
+  plusMark(0,y,9,teal);plusMark(0,y,7,light);
+  for(const side of [-1,1]){
+   const u=side*(21+4*pulse);
+   for(const j of [-1,1])l(u+side*5,j*5,u,0,2,mint)
+  }
+ }
+ g.restore()
+}
 // Draw the distant houses, street furniture and moving lane stripes at different depths.
 function backdrop(){
  const height=max(H,288),width=round(height*16/9),stride=width-52;
@@ -1103,6 +1167,8 @@ function backdrop(){
   }
   g.restore()
  }
+ const i=max(0,ceil((cam-56-boothStart)/blockSize)),bx=boothStart+i*blockSize-cam;
+ if(bx<W+56)drawBooth(bx,i<=lastBooth);
  for(let x=70-cam%108;x<W+80;x+=108){
   g.globalAlpha=.43;b(x-50,near+6,44,2,'#f6ceba');b(x-50,near+8,44,1,'#8b6f8f');g.globalAlpha=1
  }
@@ -1137,6 +1203,15 @@ function effect(p){
   g.beginPath();g.ellipse(0,0,p.r,41,0,-1.5+f,1.1);g.stroke()
  }
  if(p.kind==='heal'){g.translate(x+(p.tx-x)*f,y+(p.ty-y)*f-32*sin(f*PI));juice()}
+ if(p.kind==='restore'){
+  for(let j=0;j<6;j++){
+   const a=j*PI/3+f*1.8;
+   const px=x+cos(a)*(20+13*f),py=y-6+10*sin(a)-f*47;
+   plusMark(px,py,4,ink);plusMark(px,py,3,'#78ffad')
+  }
+  const labelX=clamp(x+(x<=hero.x?-51:51),cam+29,cam+W-29);
+  word('+'+p.gain+' HP',labelX,y-45-25*f,14,'#88ffab','center',4)
+ }
  if(p.kind==='bit')b(x,y,3,3,p.color);
  if(p.kind==='text')word(p.text,x,y-f*28,p.big?14:10,p.color,'center',3);
  if(p.kind==='bang'){
@@ -1336,6 +1411,7 @@ function note(f,end,d,v,type='triangle',delay=0){
  a.connect(amp);amp.connect(effectsBus);o.start(t);o.stop(t+d+.01)
 }
 function tone(k){
+ if(k==='restore')[523,659,784,1047].forEach((f,i)=>note(f,f,.24,.16,'sine',i*.065));
  if(k==='wave'||k==='win'||k==='lose'){
   const tones=k==='win'?[392,494,587,784,988,1175,1568]:k==='lose'?[330,280,247,164,98]:[392,523,659,784];
   tones.forEach((n,i)=>note(n,n,.26,.105,'square',i*.112))
