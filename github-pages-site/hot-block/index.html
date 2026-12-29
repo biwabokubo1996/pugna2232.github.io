@@ -307,11 +307,11 @@ html[lang="ja"] h1{font-size:min(5.1vw,11vh)}
  <h2 id="heading"></h2>
  <div id="tutorial">
  <p>行人主要走人行道，少量行人从斑马线过街。每撞飞一名行人得 <b>100 分</b>，2.5 秒内连击，每次再多 25 分，单次最高 200 分。</p>
- <p><b>300 分</b> 警车追捕，<b>700 分</b> 第二辆警车出动。上坡慢，下坡快。大运和坦克能撞飞警车和停泊车，跑车撞车即结束。所有车型都要避开固定障碍物。</p>
+ <p><b>300 分</b> 警车追捕，<b>700 分</b> 第二辆警车出动。上坡慢，下坡快。大运和坦克能撞飞警车、停泊车和行驶车辆，跑车撞车即结束。所有车型都要避开固定障碍物。</p>
  <p class="desk">W / S 加速与刹车，按住 S 倒车。A / D 转向，也可用方向键。空格漂移，Shift 氮气，P 暂停。</p>
  <p class="mobile">左侧转向，右侧油门、刹车、漂移和氮气。长按刹车可倒车，建议横屏使用双指操作。</p>
  <p>单局 1500 分解锁大运重卡，3500 分解锁坦克。按 F 或点「开炮」清除前方车辆，每发装填 2.4 秒。</p>
- <p><b>小地图</b>　黄点是行人，橙色光圈标出密集人群，红点是障碍，蓝点是警车。N 指向北方。</p>
+ <p><b>小地图</b>　黄点是行人，橙色光圈标出密集人群，红点是障碍，青点是行驶车辆，蓝点是警车。N 指向北方。</p>
  <p><b>隐藏地图</b>　累计撞飞 100 人后北岸大桥通往天安门，跨局保留。沿小地图金色菱形指示过桥，驶入金圈换车。</p></div>
  <div id="result"></div>
  <button class="rankLink" id="endRank"></button>
@@ -657,6 +657,39 @@ function parkCars(){
   if(props.length===15)break
  }
 }
+function fillStreetEdges(){
+ // Leave the inner part of the pavement clear for pedestrians and crosswalks.
+ const saved=seed;
+ for(const {a,vert,len} of roads){
+  for(const side of [-1,1]){
+   const fixed=(vert?a.x:a.z)+side*13.85;
+   if(abs(fixed)>=edge)continue;
+   const offset=min(13,len*.5-17);
+   const put=(t,light)=>{
+    const x=vert?fixed:a.x+t,z=vert?a.z+t:fixed;
+    if(obstacles.some(o=>(o.x-x)**2+(o.z-z)**2<6.5**2))return false;
+    lift=ground(x,z);
+    if(light)lamp(x,z,vert?-side*1.48:0,vert?0:-side*1.48);
+    else if(city.id==='qd'||city.id==='sz'){
+     addStatic(x,z,.22,.22,'行道树');grove(x,z,5.6+rnd()*1.3,true)
+    }else palm(x,z,5.6+rnd()*1.35);
+    return true
+   };
+   if(vert){
+    if(!put(len*.5+side*offset,true))put(len*.5,true);
+    put(len*.5-side*offset,false)
+   }else{
+    put(len*.5-side*offset,false);
+    if(len>=74)put(len*.5+side*offset,true)
+   }
+   if(len>=60){
+    for(const t of [len*.5-8,len*.5+8,18,len-18])if(put(t,false))break
+   }
+  }
+  lift=0;bake(scene)
+ }
+ seed=saved
+}
 let cityObjects=[];
 function buildCity(){
  planStreets();
@@ -708,6 +741,7 @@ function buildCity(){
   addStatic(p.x,p.z,p.a?2.18:1.07,p.a?1.07:2.18,'停靠车辆');
   obstacles[obstacles.length-1].park=parkedCar
  }
+ fillStreetEdges();
  cityObjects=scene.children.slice(first)
 }
 function switchCity(next){
@@ -2150,11 +2184,11 @@ function moveWrecks(dt){
   m.rotateZ(w.spin*dt);m.rotateX(1.8*dt);m.rotateY(w.spin*.24*dt);
   const floorY=ground(w.x,w.z)+1;
   if(w.y<floorY&&w.vy<0){
-   w.y=floorY;w.vy*=-.32;w.vx*=.58;w.vz*=.58;w.spin*=.56;
-   if(++w.bounces===1)stars(w.x,.18,w.z,9,0xffb341)
+   w.y=floorY;
+   w.bounces++
   }
-  if(w.bounces>=2||w.age>2){retireWreck(i);continue}
-  if(w.bounces)m.scale.setScalar(clamp(w.vy*.19+.48,.05,1));
+  if(w.bounces||w.age>2){explodeCar(w.x,w.z);retireWreck(i);continue}
+
   m.position.set(0,-.73*m.scale.y,0).applyQuaternion(m.quaternion);
   m.position.x+=w.x;m.position.y+=w.y;m.position.z+=w.z
  }
@@ -2165,7 +2199,7 @@ function reset(){
  clearPursuit();
  for(const a of sparks){scene.remove(a.s);a.s.material.dispose()}
  sparks.length=0;
- installRide(choice);resetGun();parked.visible=beacon.visible=!unlocked;
+ installRide(choice);resetGun();moveBlasts(2);resetTraffic();parked.visible=beacon.visible=!unlocked;
  car.plaza=false;
  Object.assign(car,{x:2.45,z:48,a:0,v:0,steer:0,slip:0,boost:100,turbo:false,brake:false,rev:0,spin:0,thrust:0});
  time=elapsed=points=hits=combo=streak=heat=policeTimer=shake=rumble=crashTimer=messageTime=facing=0;
@@ -2207,7 +2241,7 @@ function policeSpawn(){
   const {x,z}=pos,dx=x-car.x,dz=z-car.z,d=hypot(dx,dz);
   if(d<75||d>102||dx*fx+dz*fz>d*.4)continue;
   const a=atan2(-dx,dz);
-  if(collision(x,z,a,1.1,2.22)||police.some(q=>hypot(x-q.x,z-q.z)<12))continue;
+  if(collision(x,z,a,1.1,2.22)||traffic.some(q=>q.active&&hypot(x-q.x,z-q.z)<8)||police.some(q=>hypot(x-q.x,z-q.z)<12))continue;
   const model=makeCar('police');
   seatVehicle(model,x,z,a);
   scene.add(model);police.push({x,z,a,model,speed:9,way:null,stuck:0});
@@ -2278,7 +2312,7 @@ function patrol(dt,oldX=car.x,oldZ=car.z,oldA=car.a){
   p.speed=mix(p.speed,(19+heat*2+d*.055)*clamp(1-abs(delta)*.68,.15,1),dt*2.4);
   const speed=p.speed*dt*(1-.42*grade(p.x,p.z,a));
   let x=p.x+sin(a)*speed,z=p.z-cos(a)*speed;
-  const blocked=()=>collision(x,z,a,1.1,2.22)||police.some(q=>q!==p&&carContact(x,z,a,1.1,2.22,q.x,q.z,q.a));
+  const blocked=()=>collision(x,z,a,1.1,2.22)||traffic.some(q=>q.active&&abs(q.x-x)<5&&abs(q.z-z)<5&&carContact(x,z,a,1.1,2.22,q.x,q.z,q.a))||police.some(q=>q!==p&&carContact(x,z,a,1.1,2.22,q.x,q.z,q.a));
   if(blocked()){
    p.stuck+=dt;p.speed*=.8;x=p.x;z=p.z;a+=dt*(i%2?-3.4:3.4);
    if(blocked())a=p.a
@@ -2342,6 +2376,7 @@ function drive(dt){
  car.spin=wrap(car.spin-car.v*dt/(car.truck?.557:.412));syncCar();
  const impact=car.truck?collision(car.x,car.z,car.a,1.32,4.26,true):car.armor?collision(car.x,car.z,car.a,1.8,2.96,true):collision(car.x,car.z,car.a);
  if(impact){end('撞上'+impact);return}
+ driveTraffic(dt);if(mode!=='play')return;
  secretDrive();
  streak=max(0,streak-dt);if(!streak)combo=0;
  updatePeople(dt,!car.plaza);if(car.plaza)updateBikes(dt);else patrol(dt,oldX,oldZ,oldA);
@@ -2402,11 +2437,11 @@ const words=new Map(`
 300 分|At 300 points|300点
 警车追捕，|the police give chase. |で追跡開始。
 700 分|At 700|700点
-第二辆警车出动。上坡慢，下坡快。大运和坦克能撞飞警车和停泊车，跑车撞车即结束。所有车型都要避开固定障碍物。|a second cop joins. Gain speed downhill. The truck and tank can ram police and parked cars. A collision ends a sports car run. All vehicles must avoid fixed obstacles.|でパトカーがもう1台出動。下り坂で加速。トラックと戦車はパトカーや駐車車両を弾き飛ばせます。スポーツカーは衝突で終了。全車とも固定障害物に注意。
+第二辆警车出动。上坡慢，下坡快。大运和坦克能撞飞警车、停泊车和行驶车辆，跑车撞车即结束。所有车型都要避开固定障碍物。|a second cop joins. Gain speed downhill. The truck and tank can ram police, parked and moving cars. A collision ends a sports car run. All vehicles must avoid fixed obstacles.|でパトカーがもう1台出動。下り坂で加速。トラックと戦車はパトカーや駐車車両、走行車両を弾き飛ばせます。スポーツカーは衝突で終了。全車とも固定障害物に注意。
 W / S 加速与刹车，按住 S 倒车。A / D 转向，也可用方向键。空格漂移，Shift 氮气，P 暂停。|W / S to accelerate or brake. Hold S to reverse. Steer with A / D or arrow keys. Space to drift, Shift for nitro, P to pause, B for rankings.|Wで加速、Sでブレーキ、長押しで後退。A・Dか矢印キーで操作。スペースでドリフト、Shiftでニトロ、Pで一時停止、Bでランキング。
 左侧转向，右侧油门、刹车、漂移和氮气。长按刹车可倒车，建议横屏使用双指操作。|Steer on the left. Use the pedal, brake, drift and nitro on the right. Hold brake to reverse. Try landscape mode with both thumbs.|左でハンドル操作、右でアクセル、ブレーキ、ドリフト、ニトロ。ブレーキ長押しで後退。横画面での両手操作がおすすめ。
 小地图|Minimap|ミニマップ
-黄点是行人，橙色光圈标出密集人群，红点是障碍，蓝点是警车。N 指向北方。|Yellow dots mark people, orange circles mark crowds, red dots mark obstacles and blue dots mark police. N is north.|黄色は歩行者、オレンジの円は人混み、赤は障害物、青はパトカー。Nは北。
+黄点是行人，橙色光圈标出密集人群，红点是障碍，青点是行驶车辆，蓝点是警车。N 指向北方。|Yellow dots mark people, orange circles mark crowds, red dots mark obstacles, cyan dots mark traffic and blue dots mark police. N is north.|黄色は歩行者、オレンジの円は人混み、赤は障害物、水色は走行車両、青はパトカー。Nは北。
 隐藏地图|Secret area|隠しエリア
 累计撞飞 100 人后北岸大桥通往天安门，跨局保留。沿小地图金色菱形指示过桥，驶入金圈换车。|Hit 100 pedestrians across runs to open North Bridge. Follow the gold diamond to Tiananmen Square and enter the gold ring to switch vehicles.|累計100人で北岸大橋が開通。金のひし形を目印に橋を渡ると天安門広場へ。金の輪に入ると戦車に乗り換えられる。
 浏览器未启用 WebGL 2，请用开启图形加速的 Chrome 或 Edge 打开。|WebGL 2 required. Enable graphics acceleration in Chrome or Edge.|WebGL 2が必要です。ChromeまたはEdgeでグラフィックアクセラレーションを有効にしてください。
@@ -2546,6 +2581,7 @@ IAI GRAND PRIX  /  日落湾|IAI GRAND PRIX  /  Sunset Bay|IAI GRAND PRIX  /  �
 行道树|Tree|街路樹
 路灯|Streetlight|街灯
 停靠车辆|Parked car|駐車車両
+行驶车辆|Moving car|走行車両
 牌坊|Archway|牌坊
 路牌|Road sign|道路標識
 华表|Stone column|華表
@@ -2735,6 +2771,145 @@ function makeDayun(){
  return root
 }
 
+// Both directions of each open street get a lane. Junctions own the short turn arcs.
+const traffic=[],lanes=[],laneOffset=2.65,turnRadius=10;
+function lanePoint(l,d){
+ return {x:l.from.x+l.dx*d-l.dz*laneOffset,z:l.from.z+l.dz*d+l.dx*laneOffset}
+}
+function placeTraffic(p,l,d){
+ Object.assign(p,lanePoint(l,d),{lane:l,d,a:atan2(l.dx,-l.dz),turn:null,delay:0,active:true,speed:p.cruise});
+ seatVehicle(p.model,p.x,p.z,p.a);
+ p.model.visible=true
+}
+function resetTraffic(){
+ lanes.length=0;
+ for(const n of junctions){n.exits=[];n.busy=null}
+ for(const {a,b,len} of roads)for(const [from,to] of [[a,b],[b,a]]){
+  const l={from,to,len,dx:(to.x-from.x)/len,dz:(to.z-from.z)/len};
+  lanes.push(l);from.exits.push(l)
+ }
+ if(!traffic.length){
+  const originals=Array.from({length:6},()=>makeCar('park'));
+  for(let i=0;i<42;i++){
+   const model=originals[i%originals.length].clone();
+   traffic.push({model,cruise:7.8+(i*7%13)*.41,id:i});scene.add(model)
+  }
+ }
+ // Stage one oncoming car and one crossing the first junction. Leave the launch lane open.
+ const first=lanes.find(l=>l.from.x===0&&l.from.z===0&&l.dz===1);
+ const cross=lanes.find(l=>l.to.x===0&&l.to.z===0&&l.dx===1);
+ const pool=lanes.filter(l=>l!==first&&l!==cross&&!(l.dx===0&&l.from.x===0)&&
+  !(l.dz===0&&l.from.z===0&&(l.from.x===0||l.to.x===0)));
+ for(const p of traffic){
+  const l=p.id===0?first:p.id===1?cross:pool.splice((p.id*47+13)%pool.length,1)[0];
+  placeTraffic(p,l,p.id===0?19:p.id===1?l.len-14:16+(l.len-32)*((p.id*17)%41)/41)
+ }
+}
+function removeTraffic(p,fling){
+ if(p.lane.to.busy===p)p.lane.to.busy=null;
+ p.active=false;p.delay=5;
+ if(fling)flingCar(p.model,true);
+ else p.model.visible=false
+}
+function restartTraffic(p){
+ p.delay=.7;
+ const start=floor(Math.random()*lanes.length);
+ for(let i=0;i<lanes.length;i++){
+  const l=lanes[(start+i)%lanes.length],d=l.len/2,{x,z}=lanePoint(l,d);
+  if(hypot(x-car.x,z-car.z)<160||traffic.some(q=>q.active&&hypot(q.x-x,q.z-z)<17)||
+     police.some(q=>hypot(q.x-x,q.z-z)<12))continue;
+  placeTraffic(p,l,d);return
+ }
+}
+function startTurn(p){
+ const l=p.lane,n=l.to;
+ if(n.busy)return false;
+ const options=n.exits.filter(e=>e.to!==l.from&&!traffic.some(q=>q.active&&q.lane===e&&q.d<24));
+ if(!options.length)return false;
+ const opening=p.id===1&&elapsed<5&&l.dx===1&&n.x===0&&n.z===0;
+ // Shanghai has a T junction at the river. Turn into the opposing lane there.
+ const next=opening?(options.find(e=>e.dx===1)||options.find(e=>e.dz===1)):options[floor(Math.random()*options.length)];
+ if(!next)return false;
+ const a=lanePoint(l,l.len-turnRadius),b=lanePoint(next,turnRadius);
+ const cross=l.dx*next.dz-l.dz*next.dx,r=turnRadius-cross*laneOffset;
+ // A right turn follows the near corner, a left turn sweeps around the far side.
+ p.turn={next,a,b,x:a.x+l.dx*r,z:a.z+l.dz*r,t:0,len:cross?r*1.62:20};
+ n.busy=p;return true
+}
+function steerTraffic(p,dt){
+ const l=p.lane,left=l.len-turnRadius-p.d;
+ let speed=p.cruise;
+ if(!p.turn){
+  for(const q of traffic)if(q!==p&&q.active&&q.lane===l&&q.d>p.d)
+   speed=min(speed,max(0,(q.d-p.d-7)*1.4));
+  if(left<13)speed=min(speed,l.to.busy?max(0,(left-4)*1.6):8);
+ }
+ const s=sin(p.a),c=cos(p.a);
+ function yieldTo(o,clearance){
+  const x=o.x-p.x,z=o.z-p.z,d=x*s-z*c;
+  if(d>0&&d<24&&abs(x*c+z*s)<2.7)speed=min(speed,max(0,(d-clearance)*1.4))
+ }
+ if(abs(car.v)<3)yieldTo(car,car.truck?9:7);
+ for(const q of police)yieldTo(q,6);
+ p.speed=clamp(speed,max(0,p.speed-16*dt),p.speed+3.7*dt);
+ const step=p.speed*dt;
+ if(!p.turn&&left<=step&&!startTurn(p)){p.speed=0;return}
+ if(p.turn){
+  const r=p.turn,t=r.t=min(1,r.t+step/r.len),u=1-t;
+  p.x=u*u*r.a.x+2*t*u*r.x+t*t*r.b.x;
+  p.z=u*u*r.a.z+2*t*u*r.z+t*t*r.b.z;
+  p.a=atan2(u*(r.x-r.a.x)+t*(r.b.x-r.x),u*(r.a.z-r.z)+t*(r.z-r.b.z));
+  if(t>=1){l.to.busy=null;p.lane=r.next;p.turn=null;p.d=turnRadius}
+ }else{
+  p.d+=step;p.x+=l.dx*step;p.z+=l.dz*step
+ }
+}
+function driveTraffic(dt){
+ for(const p of traffic){
+  if(!p.active){if((p.delay-=dt)<=0)restartTraffic(p);continue}
+  steerTraffic(p,dt);
+  const dx=car.x-p.x,dz=car.z-p.z,dist=dx*dx+dz*dz;
+  p.model.visible=dist<153*153;
+  if(p.model.visible)seatVehicle(p.model,p.x,p.z,p.a);
+  if(dist>54||!carContact(car.x,car.z,car.a,car.truck?1.32:car.armor?1.8:1.015,
+    car.truck?4.26:car.armor?2.96:2.14,p.x,p.z,p.a))continue;
+  if(car.truck||car.armor)removeTraffic(p,true);
+  else{end('撞上行驶车辆');return}
+ }
+}
+
+// Shared low-poly blast geometry. Fire expands quickly, smoke drifts up afterwards.
+const blasts=[],puffShape=new T.IcosahedronGeometry(1,1);
+function explodeCar(x,z){
+ const root=new T.Group();root.position.set(x,ground(x,z)+.78,z);scene.add(root);
+ for(let i=0;i<12;i++){
+  const smoke=i>=7,material=new T.MeshBasicMaterial({color:smoke?0x353543:i===0?0xfff8b7:i%2?0xffac13:0xff5014,
+   transparent:true,depthWrite:false,blending:i===0?T.AdditiveBlending:T.NormalBlending});
+  const puff=new T.Mesh(puffShape,material),angle=i*2.4;
+  root.add(puff);puff.userData={smoke,dx:i?sin(angle)*rand(1,2.1):0,dz:i?cos(angle)*rand(1,2.1):0,dy:rand(.2,2.2),size:i?rand(1.15,1.9):2.4}
+ }
+ blasts.push({root,t:0});stars(x,.75,z,32,0xff5a16);
+ const d=hypot(x-car.x,z-car.z);
+ if(d<65){shake=max(shake,.16*(1-d/65));blip(103,22,.48,.35*(1-d/65),'sawtooth');blip(62,25,.38,.32,'triangle')}
+}
+function moveBlasts(dt){
+ for(let i=blasts.length-1;i>=0;i--){
+  const b=blasts[i],t=b.t+=dt;
+  if(t>=1.24){
+   scene.remove(b.root);for(const m of b.root.children)m.material.dispose();
+   blasts.splice(i,1);continue
+  }
+  for(const m of b.root.children){
+   const {smoke,dx,dy,dz,size}=m.userData;
+   const u=smoke?(t-.1)/1.14:t/.52;
+   m.visible=u>0&&u<1;if(!m.visible)continue;
+   const f=sqrt(u);m.position.set(dx*f,dy*f+(smoke?4:1.2)*u,dz*f);
+   m.scale.setScalar(size*(.16+f));m.material.opacity=(smoke?.64:m===b.root.children[0]?.49:.89)*(1-u*u);
+   m.rotation.set(u,2*u,dx*u)
+  }
+ }
+}
+
 const reloadTime=2.4,aimPoint=new T.Vector3();
 const shell=new T.Mesh(new T.SphereGeometry(.225,10,8),new T.MeshBasicMaterial({color:0xffee74}));
 scene.add(shell);shell.visible=false;
@@ -2761,8 +2936,10 @@ function moveShell(distance){
   shell.position.set(x,ground(x,z)+y,z);shell.visible=true;
   const wallHit=collision(x,z,0,.22,.22);
   const target=police.find(p=>overlap(p.x,p.z,p.a,1.1,2.22,{x,z,w:.24,d:.24}));
-  if(!wallHit&&!target&&range<87)continue;
+  const moving=traffic.some(p=>p.active&&overlap(p.x,p.z,p.a,1.1,2.22,{x,z,w:.24,d:.24}));
+  if(!wallHit&&!target&&!moving&&range<87)continue;
   if(!wallHit||wallHit==='停靠车辆'){
+   for(const p of traffic)if(p.active&&hypot(p.x-x,p.z-z)<5.6)removeTraffic(p,false);
    for(let i=police.length-1;i>=0;i--){
     const p=police[i];
     if(hypot(p.x-x,p.z-z)>5.6)continue;
@@ -2772,7 +2949,7 @@ function moveShell(distance){
     o.park.visible=false;o.cleared=true
    }
   }
-  stars(x,.9,z,45,0xff5c1b);blip(99,28,.37,.32,'sawtooth');
+  explodeCar(x,z);
   shell.visible=false;shot=null
  }
 }
@@ -2881,6 +3058,7 @@ function map(){
  }
  crowdLayer(g);
  if(car.plaza)for(const p of students)if(p.visible&&!p.fly)mark(p,1.56,'#fff06a');
+ for(const p of traffic)if(p.active)mark(p,1.9,'#7bfff1');
  for(const p of obstacles)if(!p.cleared&&p.w>.4)mark(p,1.8,'#ff6745');
  for(const p of pedestrians)if(!p.fly)mark(p,1.48,'#fff06a');
  for(const p of police){mark(p,4,'#ffffff');mark(p,3.2,floor(time*6)%2?'#2ea6ff':'#184aff')}
@@ -3034,7 +3212,7 @@ function advance(dt){
   hud()
  }
  if(mode==='crash'){crashTimer-=dt;if(crashTimer<=0)change('lost')}
- moveWrecks(dt);updateStars(dt);updateCamera(dt);if(car.armor&&mode==='play')gunHUD();engines()
+ moveBlasts(dt);moveWrecks(dt);updateStars(dt);updateCamera(dt);if(car.armor&&mode==='play')gunHUD();engines()
 }
 const rear=new T.PerspectiveCamera(23,4,.28,58),mirrorWorld=new T.Scene(),mirrorEye=new T.OrthographicCamera(-1,1,1,-1,0,2);
 const mirrorTex=new T.WebGLRenderTarget(touch?384:640,touch?96:160);
