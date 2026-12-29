@@ -162,7 +162,31 @@ h2{font-size:clamp(30px,6vh,52px);margin-bottom:18px}
 .rankRow span:first-child{text-align:center}
 .rankRow span:nth-child(2){text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rankRows{flex:1;min-height:62px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#4c557a transparent}
-#rankRows:has(:first-child){padding:0}
+#language{appearance:none;cursor:pointer;padding:0 12px;background:#14162be8;color:white;border:1px solid #ffffff60;border-radius:9px;font:700 14px Arial,sans-serif;touch-action:manipulation}
+#touch,#touch *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;-webkit-user-drag:none}
+#pedal svg{pointer-events:none;vertical-align:middle}
+html:not([lang="zh-CN"]) #touch .right button{font-size:clamp(10px,1.65vw,14px);padding:0 2px}
+html:not([lang="zh-CN"]) #rankTitle{font-size:clamp(15px,4vw,22px)}
+html:not([lang="zh-CN"]) #rankLabel{letter-spacing:0}
+html:not([lang="zh-CN"]) #heading{font-size:clamp(19px,5.5vw,36px);white-space:normal}
+html[lang="en"] #best{letter-spacing:0}
+html[lang="en"] #homeRank{letter-spacing:0}
+html[lang="en"] .copy p{font-size:min(1.2vw,2.9vh)}
+html[lang="ja"] h1{font-size:min(5.1vw,11vh)}
+@media(orientation:portrait){
+ html[lang="en"] h1{font-size:10.8vw}
+ html[lang="ja"] h1{font-size:9.1vw}
+ html[lang="en"] .copy p{font-size:3.4vw}
+ html:not([lang="zh-CN"]) .copy p{max-width:86vw}
+ html:not([lang="zh-CN"]) .actions button{padding-inline:.85em}
+ html:not([lang="zh-CN"]) #heat{font-size:8px}
+}
+@media(max-width:400px){
+ html:not([lang="zh-CN"]) #board header b{display:none}
+ #best{gap:.8em}
+}
+@media(max-height:540px){#language{font-size:12px}}
+@media(max-height:600px) and (orientation:portrait){.copy .actions{bottom:12%}}
 #rankRows:not(:has(*)){text-align:center;color:#d8ddf2;padding-top:6vh}
 #rankRows .rankRow span:first-child{font:italic 900 16px Arial;color:#a9b4da;justify-self:center;padding:3px 0;width:30px}
 #rankRows .rankRow:nth-child(-n+3) span:first-child{background:#ffd439;color:#172037;transform:skew(-10deg)}
@@ -216,9 +240,9 @@ h2{font-size:clamp(30px,6vh,52px);margin-bottom:18px}
  <div id="touch">
  <div class="left"><button data-key="KeyA">◀</button><button data-key="KeyD">▶</button></div>
  <div class="right"><button id="spaceTouch" data-key="Space">漂移</button><button data-key="ShiftLeft">氮气</button>
- <button data-key="KeyS">刹车</button><button data-key="KeyW">油门</button></div></div>
+ <button data-key="KeyS">刹车</button><button data-key="KeyW" id="pedal" aria-label="油门"><svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true" focusable="false"><g transform="rotate(15 24 24)"><rect x="12" y="3" width="24" height="42" rx="6" fill="currentColor"/><path d="M18 11v25m6-25v25m6-25v25" stroke="#ffdb3f" stroke-width="2.6" stroke-linecap="round"/></g></svg></button></div></div>
 </div>
-<div class="buttons"><button id="sound" aria-label="静音"><svg width="23" height="23" viewBox="0 0 24 24"><path fill="currentColor" d="M2 8h4l6-5v18l-6-5H2Z"/><path id="wave" d="M15 8q4 4 0 8M18 4q8 8 0 16" stroke="currentColor" fill="none" stroke-width="2"/></svg></button><button id="pause" aria-label="暂停" hidden>Ⅱ</button></div>
+<div class="buttons"><select id="language" aria-label="选择语言"><option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option></select><button id="sound" aria-label="静音"><svg width="23" height="23" viewBox="0 0 24 24"><path fill="currentColor" d="M2 8h4l6-5v18l-6-5H2Z"/><path id="wave" d="M15 8q4 4 0 8M18 4q8 8 0 16" stroke="currentColor" fill="none" stroke-width="2"/></svg></button><button id="pause" aria-label="暂停" hidden>Ⅱ</button></div>
 <div id="shade" hidden><div class="box">
  <div class="tag" id="tag">IAI GRAND PRIX</div>
  <h2 id="heading"></h2>
@@ -228,7 +252,7 @@ h2{font-size:clamp(30px,6vh,52px);margin-bottom:18px}
  <p class="desk">W / S 加速与刹车，按住 S 倒车。A / D 转向，也可用方向键。空格漂移，Shift 氮气，P 暂停。</p>
  <p class="mobile">左侧转向，右侧油门、刹车、漂移和氮气。长按刹车可倒车，建议横屏使用双指操作。</p>
  <p><b>小地图</b>　黄点是行人，橙色光圈标出密集人群，红点是障碍，蓝点是警车。N 指向北方。</p>
- <p><b>隐藏地图</b>　累计撞飞 60 人后北岸大桥开放，跨局保留。沿小地图金色菱形指示过桥，驶入金圈换车。</p></div>
+ <p><b>隐藏地图</b>　累计撞飞 100 人后北岸大桥通往天安门，跨局保留。沿小地图金色菱形指示过桥，驶入金圈换车。</p></div>
  <div id="result"></div>
  <button class="rankLink" id="endRank"></button>
  <div class="actions"><button id="again" class="main"></button><button id="homeBtn">返回首页</button></div>
@@ -352,7 +376,7 @@ const asphalt=texture(256,256,(g,w,h)=>{
 asphalt.wrapS=asphalt.wrapT=T.RepeatWrapping;asphalt.repeat.set(55,55);
 panel(scene,new T.MeshLambertMaterial({map:asphalt}),0,0,0,edge*2+1,edge*2+1,0,-PI/2).receiveShadow=true;
 const obstacles=[],blocks=[],props=[],facades=[];
-const tints=['#f7c5a2','#efdac8','#91cdcb','#ed988e','#9cb2cd','#ffce7d','#b2abca','#77b6ce'];
+const tints=['#eee2cf','#e1d4bf','#b6c4be','#c88c6d','#b7c1c7','#edd7bc','#c8c3bd','#96b6be'];
 for(let k=0;k<tints.length;k++){
  const map=texture(512,512,(g,w,h)=>{
   g.fillStyle=tints[k];g.fillRect(0,0,w,h);
@@ -372,10 +396,11 @@ for(let k=0;k<tints.length;k++){
  });
  facades.push(new T.MeshLambertMaterial({map}))
 }
-const district=['湾岸大道','椰风东路','落日广场','彩虹商业街','南港新城','滨海环道','码头西路'];
-const shops=[['OCTANE','#ea4325'],['MOTEL','#ed3573'],['SURF CLUB','#008e9a'],['NOVA','#3d4da0'],['TURBO','#242234'],['海 风 超 市','#168c84'],['COFFEE','#bf5942'],['ARCADE','#b2498f']];
+const district=['西堤路','西关大街','文昌路','锦城中路','长乐路','东市大街','望江路'];
+const shops=[['锦 城 火 锅','#a92015'],['如 意 客 栈','#712128'],['山 水 茶 楼','#12524a'],['新 华 书 店','#af201b'],['老 街 面 馆','#312123'],['百 货 商 店','#167267'],['张 记 烤 鸭','#831a12'],['同 福 药 房','#234f49']];
 function tower(x,z,w,h,d,k){
  const c=tints[k];
+ if(h<=13)greyRoof(x,h+.35,z,w*.56,4,2.3);
  box(c,x,h/2,z,w,h,d);
  box('#fff0d5',x,h-.15,z,w+.4,.45,d+.4);
  box('#6a6381',x,h+.9,z,w*.47,1.8,d*.42);
@@ -390,17 +415,29 @@ function tower(x,z,w,h,d,k){
   if((s&&(x-grid(x))*s<0)||(q&&(z-grid(z))*q<0)){
    const [name,bg]=pick(shops);
    signboard(name,bg,'#fff4d9',u+s*.26,3.51,v+q*.26,min(10,width-.8),1.35,a);
-   box(bg,u+s*.56,2.72,v+q*.56,width-.4,.22,1.28,a);
+   shopEaves(u,v,width,a);
+   box('#ddac5b',u+s*.25,3.51,v+q*.25,min(10,width-.8)+.24,1.52,.012,a);
    for(let l=-2;l<=2;l++){
     const dx=l*width*.166;
     box(l%2?'#42758a':'#45708a',u+q*dx+s*.056,1.43,v-s*dx+q*.056,width*.15,2.44,.11,a);
     box('#fabb76',u+q*dx+s*.134,2.22,v-s*dx+q*.134,width*.133,.15,.045,a)
    }
-   for(let j=-1;j<=1;j++)box('#f7e7cb',u+q*j*width*.44,1.48,v-s*j*width*.44,.42,3,.5,a)
+   for(let j=-1;j<=1;j++)box('#832621',u+q*j*width*.44,1.48,v-s*j*width*.44,.42,3,.5,a)
   }
  }
 }
+const foliage=new T.IcosahedronGeometry(1,0);
 function palm(x,z,h){
+ if(abs(x)<edge&&abs(z)<edge){
+  addStatic(x,z,.22,.22,'行道树');
+  const gold=sin(x*17+z)>-.2;
+  cyl('#604439',x,h*.41,z,.22,h*.82,.22);
+  for(let j=0;j<6;j++){
+   const t=j*2.4,r=rnd()*1.4+1.07,y=h*(.58+j*.065)+rnd()*.65,u=rnd()*1.14;
+   shape(foliage,gold?['#d57f16','#eba921','#ffcf46'][floor(j/2)]:['#366e54','#4b9151','#92b846'][floor(j/2)],x+cos(t)*u,y,z+sin(t)*u,r,1.43,r,t)
+  }
+  return
+ }
  if(abs(x)<edge&&abs(z)<edge)addStatic(x,z,.22,.22,'棕榈树');
  const base='#825048';cyl(base,x,h/2,z,.23,h,.23);
  for(let i=0;i<9;i++){
@@ -418,6 +455,7 @@ function lamp(x,z,dx,dz){
  box('#333652',x,3.42,z,.145,6.85,.145);
  box('#45445d',x,.47,z,.32,.94,.32);
  box('#413d58',x+dx,6.87,z+dz,abs(dx)*2+.16,.17,abs(dz)*2+.16);
+ lantern(x+dx*1.43,5.7,z+dz*1.43,.58);
  box('#fff1bb',x+dx*2,6.75,z+dz*2,.6,.2,.62)
 }
 function barrier(x,z,a,police=false){
@@ -483,6 +521,7 @@ function buildCity(){
   }
   bake(scene)
  }
+ oldTown();
  for(const p of props){
   if(p.park){
    const car=makeCar('park');car.position.set(p.x,0,p.z);car.rotation.y=p.a*PI/2;scene.add(car);
@@ -490,6 +529,73 @@ function buildCity(){
   }else{
    barrier(p.x,p.z,p.a*PI/2);addStatic(p.x,p.z,p.a?.52:1.93,p.a?1.93:.52,'施工路障')
   }
+ }
+}
+
+const lampGlobe=new T.SphereGeometry(1,8,5).toNonIndexed();
+function lantern(x,y,z,r){
+ shape(lampGlobe,'#eb2815',x,y,z,r,r*1.14,r);
+ for(const t of [-1,1])box('#ffbe39',x,y+t*r,z,r,.26*r,r);
+ box('#ffb53a',x,y-r*1.52,z,.28*r,r*.88,.28*r);
+ box('#532835',x,y+r*1.47,z,.048,r,.048)
+}
+// Paifang roofs have curled tips and a raised ridge. The pillars sit on the sidewalk.
+function greyRoof(x,y,z,w,d,h){
+ const point=(t,f,side)=>[x+t*(w-f*d*.62),y+h*(f*f*.52+f*.48+.55*t**8*(1-f)),z+side*d*(1-f)];
+ for(const side of [-1,1])for(let j=-16;j<16;j++){
+  const a=j/16,b=(j+1)/16;
+  for(let k=0;k<3;k++)quad(j%2?'#354458':'#2d3749',point(a,k/3,side),point(b,k/3,side),point(b,(k+1)/3,side),point(a,(k+1)/3,side));
+  const A=point(a,0,side),B=point(b,0,side);
+  quad('#daa249',A,B,[B[0],B[1]-.14,B[2]],[A[0],A[1]-.14,A[2]])
+ }
+ box('#1e3043',x,y+h,z,2*w-d,.23,.3)
+}
+function paifang(x,z,name){
+ for(const side of [-1,1]){
+  const u=x+side*11.6;
+  addStatic(u,z,.76,.76,'牌坊');
+  cyl('#af2517',u,4.7,z,.52,9.4,.52);
+  box('#aaa8a1',u,.54,z,1.52,1.1,1.52);
+  for(const y of [1.22,6.84,8.3])cyl('#f5b548',u,y,z,.59,.22,.59);
+  greyRoof(u,8.8,z,3.45,1.68,1.23);
+  for(const t of [-1,1])lantern(x+9*side,6.26,z+t*.66,.55);
+  for(const y of [7.45,9.6])box('#ae2419',x,y,z,27,.46,1);
+  box('#164d50',x,8.5,z,22.4,1.69,.62);
+  for(let j=4;j<=10;j++){
+   box('#df9c34',x+side*j,8.5,z,.16,1.64,.72,0,j%2?.48:-.48);
+   box('#b6301d',x+side*j,9.94,z,.54,.52,2.36)
+  }
+  box('#d19a45',x,8.65,z+side*.64,8.2,2.58,.25);
+  signboard(name,'#122e40','#ffdc7a',x,8.65,z+side*.79,7.92,2.36,side===1?0:PI)
+ }
+ greyRoof(x,10.1,z,11.8,2,1.95);
+ bake(scene)
+}
+function oldTown(){
+ paifang(0,18,'锦　城　坊');paifang(128,-90,'东　市');paifang(-128,96,'西　关');
+ for(let i=-2;i<=2;i++){
+  const x=64*i;
+  for(const side of [-1,1]){
+   const u=x+side*11,z=side*5+64;
+   box('#244557',u,2.36,z,.15,4.72,.15);addStatic(u,z,.16,.16,'路牌');
+   for(const t of [-1,1])signboard('← '+district[i+3]+' →','#1260aa','#ffffff',u,4.22,z+.09*t,4.9,1.08,t===1?0:PI)
+  }
+ }
+ bake(scene)
+}
+function shopEaves(x,z,width,a){
+ const s=sin(a),c=cos(a);
+ function at(i,y,r,w,h,d,col,rx=0){
+  box(col,x+c*i+s*r,y,z-s*i+c*r,w,h,d,a,0,rx)
+ }
+ at(0,4.79,.76,width+.27,.23,2.01,'#2b3749',.31);
+ at(0,4.45,1.68,width+.3,.14,.18,'#b18e59');
+ at(0,4.23,.62,width,.31,1.4,'#83251d');
+ for(let i=-6;i<=6;i++)at(i*1.42,4.91,.76,.13,.13,2.02,'#4b5b69',.31);
+ for(const t of [-1,1]){
+  at(t*5.65,2.17,.51,.32,4.1,.34,'#ad291d');
+  at(t*5.65,3.88,.51,.4,.2,.42,'#edb53d');
+  lantern(x+c*t*6.84+s*1.28,3.48,z-s*t*6.84+c*1.28,.46)
  }
 }
 
@@ -511,7 +617,7 @@ const pedestrians=[],limbMat=new T.MeshLambertMaterial();
 const batch=(g,m,n)=>{const o=new T.InstancedMesh(g,m,n);o.frustumCulled=false;o.instanceMatrix.setUsage(T.DynamicDrawUsage);o.count=0;scene.add(o);return o};
 const figures=batch(new T.SphereGeometry(1,10,7),limbMat,4200);
 const distant=batch(new T.SphereGeometry(1,6,4),limbMat,2600);
-const footprint=batch(new T.PlaneGeometry(1,1),shade,110);
+const footprint=batch(new T.PlaneGeometry(1,1),shade,140);
 const poseMat=new T.Matrix4(),bodyMat=new T.Matrix4();
 const cloth=['#ed3157','#19ba93','#ffb921','#297deb','#ff6640','#9854cb','#00abc8','#ff8715'];
 const complexion=['#ffbd89','#ad6041','#fca875','#ffcc99','#ce8755'];
@@ -528,14 +634,14 @@ function figure(p){
  const {skin,shirt,hair,pants,style:k}=p;
  const sway=sin(p.phase),stride=run?.79:.39;
  const t=fly?clamp((p.fly-p.air)/.35,0,1):0;
- const elevation=fly?p.alt:.906-(run?.045:.047)*sway*sway;
+ const elevation=fly?p.alt:p.bike?.99:.906-(run?.045:.047)*sway*sway;
  const size=p.size*(fly?clamp(min((p.life-p.fly)*3.8,(hypot(p.x-camera.position.x,p.z-camera.position.z)-1.6)*.6),0,1):1);
  const shadowSize=clamp(1.42-elevation*.101,.46,1.28)*size;
  poseMat.compose(pos.set(p.x,.038,p.z),quat.setFromEuler(rot.set(-PI/2,0,0)),scale.set(shadowSize,shadowSize*.82,1));
  footprint.setMatrixAt(footprint.count++,poseMat);
  const yaw=fly?p.yaw+min(p.fly,p.air)*p.twist:p.yaw;
- const pitch=fly?p.roll:run?.211:.042;
- bodyMat.compose(pos.set(p.x,fly?elevation:elevation*size,p.z),quat.setFromEuler(rot.set(pitch,yaw,fly?p.tilt:.028*sway,'YXZ')),scale.setScalar(size));
+ const pitch=fly?p.roll:p.bike?0:run?.211:.042;
+ bodyMat.compose(pos.set(p.x,fly?elevation:elevation*size,p.z),quat.setFromEuler(rot.set(pitch,yaw,fly?p.tilt:p.bike?0:.028*sway,'YXZ')),scale.setScalar(size));
  function part(c,x,y,z,w,h,d,a=0,b=0){
   poseMat.compose(pos.set(x,y,z),quat.setFromEuler(rot.set(a,0,b)),scale.set(w,h,d)).premultiply(bodyMat);
   group.setMatrixAt(group.count,poseMat);group.setColorAt(group.count++,paint.set(c))
@@ -560,6 +666,7 @@ function figure(p){
   if(run||fly)part('#693832',0,.675,.18,.041,.046,.021);
   else part('#66362d',0,.682,.181,.049,.01,.015)
  }
+ if(p.bike&&!fly){drawBike(p,part);return}
  for(const s of [-1,1]){
   if(!far){
    part(skin,s*.159,.742,0,.032,.052,.036);
@@ -582,9 +689,10 @@ function figure(p){
  }
 }
 function drawPeople(){
- const sets=[figures,distant,footprint];
+ const sets=[figures,distant,footprint,tires,bikeFrame];
  for(const o of sets)o.count=0;
  for(const p of pedestrians)if(p.visible)figure(p);
+ if(car.plaza)for(const p of students)if(p.visible)figure(p);
  for(const o of sets){o.instanceMatrix.needsUpdate=true;if(o.instanceColor)o.instanceColor.needsUpdate=true}
 }
 function spawnPerson(p,initial=false){
@@ -647,7 +755,7 @@ function tumble(p,dt){
  p.fly+=dt;p.vy-=18*dt;p.alt+=dt*p.vy;
  const damp=Math.exp(-(p.bounces?5.4:.63)*dt);p.vx*=damp;p.vz*=damp;
  const x=p.x+dt*p.vx,z=p.z+dt*p.vz;
- const blocked=(u,v)=>abs(u)>edge-.3||abs(v)>edge-.3||(abs(u-grid(u))>13&&abs(v-grid(v))>13);
+ const blocked=(u,v)=>p.bike?!!northCollision(u,v,0,.3,.3)||v>-apron:abs(u)>edge-.3||abs(v)>edge-.3||(abs(u-grid(u))>13&&abs(v-grid(v))>13);
  if(blocked(x,p.z))p.vx*=-.44;else p.x=x;
  if(blocked(p.x,z))p.vz*=-.44;else p.z=z;
  p.roll=p.spin*min(p.air,p.fly);
@@ -657,7 +765,7 @@ function tumble(p,dt){
   if(!p.bounces){p.vy=-p.vy*.32;p.bounces=1;stars(p.x,.14,p.z,4,0xd8baa3)}
   else p.vy=0
  }
- if(p.fly>p.life)spawnPerson(p)
+ if(p.fly>p.life)p.bike?restRider(p):spawnPerson(p)
 }
 function walkable(x,z){
  if(abs(x)>edge-.8||abs(z)>edge-.8||abs(x-grid(x))>11.75&&abs(z-grid(z))>11.75)return false;
@@ -702,6 +810,79 @@ function updatePeople(dt,live){
   else{p.x=x;p.z=z}
   p.phase+=dt*abs(p.walk)*5;
   p.yaw=p.vert?Math.sign(p.walk)*PI/2:p.walk>0?0:PI
+ }
+}
+
+const students=[],bikeTotal=30;
+const tires=batch(new T.TorusGeometry(.322,.033,6,22),new T.MeshLambertMaterial({color:0x171824}),bikeTotal*2);
+const bikeFrame=batch(new T.BoxGeometry(1,1,1),limbMat,bikeTotal*15);
+function resetBikes(){
+ students.length=0;
+ for(let i=0;i<bikeTotal;i++){
+  const lane=floor(i/5),dir=lane%2?1:-1;
+  const p={...pedestrians[i],id:150+i,bike:true,dir,lane,size:1.055,hair:'#19172a',
+    shirt:['#f4f2ec','#498bce','#2d7890','#faf3db','#ef733b'][i%5],pants:'#24344a',style:2+i%2,
+    speed:4.5+lane*.37,baseZ:-234-(lane?lane*18-6:0)+(i%2?1.12:-1.12)};
+  students.push(p);
+  setRider(p,dir*((lane%3-1)*14+(i%5-2)*4.6))
+ }
+}
+function setRider(p,x){
+ Object.assign(p,{x,z:p.baseZ,phase:p.id*2.3,yaw:p.dir*PI/2,visible:true,fly:0,panic:0,dodge:0,wait:0})
+}
+function updateBikes(dt){
+ const c=cos(car.a),s=sin(car.a);
+ for(const p of students){
+  if(p.wait>0){
+   p.wait-=dt;
+   if(p.wait<=0){
+    const x=-p.dir*82;
+    if(hypot(car.x-x,car.z-p.baseZ)<16||students.some(q=>q!==p&&q.visible&&q.lane===p.lane&&abs(q.x-x)<4))p.wait=.6;
+    else setRider(p,x)
+   }
+   continue
+  }
+  if(p.fly){tumble(p,dt);continue}
+  const dx=p.x-car.x,dz=p.z-car.z,side=dx*c+dz*s,along=(dx*s-dz*c)*Math.sign(car.v);
+  if(abs(car.v)>1.3&&abs(side)<(car.armor?2.07:1.34)&&abs(along)<(car.armor?3.21:2.42)){
+   launch(p,side);continue
+  }
+  const close=abs(car.v)>3&&along>0&&along<6+abs(car.v)*.36&&abs(side)<6;
+  p.dodge=clamp(p.dodge+(close?dt*3:-dt*.8),0,1);
+  const vx=p.dir*(p.speed+3*p.dodge),vz=clamp((p.baseZ+(p.id%2?1:-1)*1.6*p.dodge-p.z)*3,-3,3);
+  p.x+=vx*dt;p.z+=vz*dt;p.yaw=atan2(vx,vz);p.phase+=dt*abs(vx)*1.23;
+  if(p.x*p.dir>82)restRider(p)
+ }
+}
+function restRider(p){p.visible=false;p.wait=1.3;p.fly=0}
+function drawBike(p,part){
+ function frame(c,x,y,z,w,h,d,angle=0){
+  poseMat.compose(pos.set(x,y,z),quat.setFromEuler(rot.set(angle,0,0)),scale.set(w,h,d)).premultiply(bodyMat);
+  bikeFrame.setMatrixAt(bikeFrame.count,poseMat);bikeFrame.setColorAt(bikeFrame.count++,paint.set(c))
+ }
+ function rod(y,z,Y,Z,color='#26969c'){
+  frame(color,0,(y+Y)/2,(z+Z)/2,.056,hypot(Y-y,Z-z),.052,atan2(Z-z,Y-y))
+ }
+ for(const t of [-1,1]){
+  const z=.14+t*.572;
+  poseMat.compose(pos.set(0,-.634,z),quat.setFromEuler(rot.set(0,PI/2,0)),scale.setScalar(1)).premultiply(bodyMat);
+  tires.setMatrixAt(tires.count++,poseMat);
+  for(let i=0;i<3;i++)frame('#b6c3d0',0,-.634,z,.015,.63,.015,p.phase*2.5+i*PI/3)
+ }
+ rod(-.634,-.432,-.095,0);rod(-.634,-.432,-.61,.14);rod(-.61,.14,-.095,0);
+ rod(-.16,0,-.22,.59);rod(-.61,.14,-.22,.59);rod(-.634,.712,.14,.54,ink);
+ frame(ink,0,.14,.54,.6,.049,.049);frame(ink,0,-.096,0,.24,.08,.26);
+ part('#192e4b',0,.31,-.21,.233,.307,.14);part('#b7804b',0,.24,-.31,.18,.125,.06);
+ for(const side of [-1,1]){
+  const x=side*.156,y=-.57+side*cos(p.phase)*.157,z=.14+side*sin(p.phase)*.157;
+  const dist=hypot(y,z),bend=sqrt(max(0,.42**2-dist*dist/4)),ky=y*.5+z/dist*bend,kz=z*.5-y/dist*bend;
+  part(p.pants,x,ky*.5,kz*.5,.11,.247,.11,atan2(kz,ky));
+  part(p.pants,x,(ky+y)*.5,(kz+z)*.5,.084,.248,.084,atan2(z-kz,y-ky));
+  part('#faf2e2',x,y,z+.05,.092,.07,.155);
+  part(p.shirt,side*.25,.34,.12,.093,.22,.09,-.71);
+  part(p.skin,side*.26,.166,.39,.062,.206,.066,-1.39);
+  part(ink,side*.064,.77,.183,.021,.025,.02);
+  part('#243552',side*.16,.43,.112,.029,.212,.031)
  }
 }
 
@@ -902,7 +1083,7 @@ function makeCar(type){
  box('#ff2528',0,.736,2.22,.74,.018,.013);
  bake(root,flat);
  if(main){
-  const plate=texture(256,76,g=>{g.fillStyle='#ffd85d';g.fillRect(0,0,256,76);g.fillStyle='#101725';g.font='900 54px Arial';g.textAlign='center';g.fillText('RUSH 86',128,57)});
+  const plate=texture(256,76,g=>{g.fillStyle='#184aa6';g.fillRect(0,0,256,76);g.fillStyle='#ffffff';g.font='900 47px Arial,Microsoft YaHei';g.textAlign='center';g.fillText('川A·IAI86',128,57)});
   panel(root,new T.MeshBasicMaterial({map:plate}),0,.562,2.227,.578,.172);
   const stop=new T.Group();root.add(stop);box('#ff1820',0,.816,2.226,1.44,.047,.025);bake(stop,flat);root.stop=stop;
   const fire=new T.Group();root.add(fire);fire.position.z=2.31;
@@ -925,10 +1106,10 @@ function makeCar(type){
 
 // The north bridge connects the original street grid to a separate driving plaza.
 const gateX=0,bridge=15,apron=228,plaza=86,wall=325,dock={x:2.45,z:-255};
-const gateGoal=60,passKey='hotblock.northPass';
+const gateGoal=100,passKey='hotblock.northPass';
 let gateCount=0,shutter,annex;
 try{gateCount=clamp(parseInt(localStorage.getItem(passKey),10)||0,0,gateGoal)}catch{}
-const passReady=()=>gateCount>=gateGoal;
+const passReady=()=>gateCount>=gateGoal||unlocked;
 function syncPass(){
  shutter.visible=!passReady();
  annex.visible=passReady();
@@ -1180,6 +1361,7 @@ function secretDrive(){
  const before=car.plaza;
  car.plaza=car.z < -edge;
  if(before!==car.plaza){
+  sampleTime=-1;
   if(car.plaza){
    clearPursuit();policeTimer=3;roadTimer=5;
    notice('发现隐藏地点  ·  天安门');
@@ -1259,7 +1441,7 @@ function reset(){
  sampleTime=-1;$('bonuses').replaceChildren();clearInput();
  for(const p of pedestrians)spawnPerson(p,true);
  [[1.6,31],[6.1,24],[-3.4,16],[2.7,4],[-6.7,-8],[5.5,-24],[1.8,-36]].forEach(([x,z],i)=>Object.assign(pedestrians[i],{x,z,walk:i%2?-.78:.66,vert:true}));
- updatePeople(0,false);syncCar()
+ resetBikes();updatePeople(0,false);syncCar()
 }
 function syncCar(){
  const a=car.model;
@@ -1427,7 +1609,7 @@ function drive(dt){
  if(impact){end('撞上'+impact);return}
  secretDrive();
  streak=max(0,streak-dt);if(!streak)combo=0;
- updatePeople(dt,!car.plaza);if(!car.plaza)patrol(dt,oldX,oldZ,oldA);
+ updatePeople(dt,!car.plaza);if(car.plaza)updateBikes(dt);else patrol(dt,oldX,oldZ,oldA);
  if(!car.armor&&drift&&abs(car.v)>6&&abs(car.steer)>.25&&Math.random()<.26)stars(car.x-sin(car.a)*1.6,.08,car.z+cos(car.a)*1.6,1,0x9eabc1)
 }
 function updateCamera(dt){
@@ -1453,6 +1635,163 @@ function updateCamera(dt){
  sky.position.copy(camera.position)
 }
 
+const words=new Map(`
+3D　/　城市追逐|3D　/　CITY CHASE|3D　/　市街地チェイス
+中式|CHINA |中華式
+居合斩|IAI|居合斬り
+大赛| GP|大会
+撞飞行人，连击加分。甩开追兵，别撞上路障！|Chain hits for points. Lose the cops. Dodge roadblocks!|連続ヒットで得点アップ。追っ手を振り切り、バリケードをかわせ！
+开始比赛　❯❯|Race　❯❯|スタート　❯❯
+玩法说明|How to play|遊び方
+最佳成绩|Best|ベスト
+全球排行榜|Global rankings|世界ランキング
+/　日落湾　·　自由驾驶|/　Sunset Bay · Free drive|/　夕映え湾　·　フリー走行
+得分　/　SCORE|SCORE|スコア
+加速|Gas|加速
+刹车 / 倒车|Brake / Reverse|ブレーキ・後退
+转向|Steer|ハンドル
+空格|Space|スペース
+漂移|Drift|ドリフト
+急停|Stop|急停止
+氮气|Nitro|ニトロ
+刹车|Brake|ブレーキ
+油门|Accelerate|アクセル
+返回首页|Menu|メニュー
+在日落湾自由驾驶。每撞飞一名行人得|Drive around Sunset Bay. Each pedestrian hit earns|夕映え湾を自由に走ろう。歩行者をはねると
+100 分|100 points|100点
+，2.5 秒内连击，每次再多 25 分，单次最高 200 分。|. Chain hits within 2.5 seconds for 25 extra points per hit, up to 200.|。2.5秒以内に連続で当てると25点ずつ加算。1回最大200点。
+300 分|At 300 points|300点
+警车追捕，|the police give chase. |で追跡開始。
+700 分|At 700|700点
+前方设卡。避开警车、路障、停靠车辆、灯杆、树和建筑，碰撞一次就结束。|roadblocks appear. Hitting a police car, barrier, parked car, lamp, tree or building ends your run.|で検問が出現。パトカーや障害物に一度でもぶつかると終了。
+W / S 加速与刹车，按住 S 倒车。A / D 转向，也可用方向键。空格漂移，Shift 氮气，P 暂停。|W / S to accelerate or brake. Hold S to reverse. Steer with A / D or arrow keys. Space to drift, Shift for nitro, P to pause, B for rankings.|Wで加速、Sでブレーキ、長押しで後退。A・Dか矢印キーで操作。スペースでドリフト、Shiftでニトロ、Pで一時停止、Bでランキング。
+左侧转向，右侧油门、刹车、漂移和氮气。长按刹车可倒车，建议横屏使用双指操作。|Steer on the left. Use the pedal, brake, drift and nitro on the right. Hold brake to reverse. Try landscape mode with both thumbs.|左でハンドル操作、右でアクセル、ブレーキ、ドリフト、ニトロ。ブレーキ長押しで後退。横画面での両手操作がおすすめ。
+小地图|Minimap|ミニマップ
+黄点是行人，橙色光圈标出密集人群，红点是障碍，蓝点是警车。N 指向北方。|Yellow dots mark people, orange circles mark crowds, red dots mark obstacles and blue dots mark police. N is north.|黄色は歩行者、オレンジの円は人混み、赤は障害物、青はパトカー。Nは北。
+隐藏地图|Secret area|隠しエリア
+累计撞飞 100 人后北岸大桥通往天安门，跨局保留。沿小地图金色菱形指示过桥，驶入金圈换车。|Hit 100 pedestrians across runs to open North Bridge. Follow the gold diamond to Tiananmen Square and enter the gold ring to switch vehicles.|累計100人で北岸大橋が開通。金のひし形を目印に橋を渡ると天安門広場へ。金の輪に入ると戦車に乗り換えられる。
+浏览器未启用 WebGL 2，请用开启图形加速的 Chrome 或 Edge 打开。|WebGL 2 required. Enable graphics acceleration in Chrome or Edge.|WebGL 2が必要です。ChromeまたはEdgeでグラフィックアクセラレーションを有効にしてください。
+刷新|Refresh|更新
+名次|Rank|順位
+车手|Driver|ドライバー
+撞飞|Hits|人数
+得分|Score|得点
+静音|Mute|消音
+开启声音|Unmute|音を出す
+暂停|Pause|一時停止
+选择语言|Language|言語
+关闭排行榜|Close rankings|ランキングを閉じる
+输入昵称|Nickname|ニックネーム
+300 分触发追捕|Cops at 300|300点で追跡
+警车追捕中|In pursuit|追跡中
+前方有路障|Roadblocks|検問あり
+警力增援|Backup|応援到着
+多车围堵|Surrounded|包囲中
+全城通缉|Most wanted|指名手配
+天安门|Tiananmen|天安門
+追捕暂停|Pursuit off|追跡停止
+隐藏区域|Secret zone|隠しエリア
+换跑车|Car|車に戻る
+换坦克|Tank|戦車に乗る
+◆ 北岸入口|◆ North Bridge|◆ 北岸大橋
+天安门广场|Tiananmen Sq.|天安門広場
+西堤路|West Bank Rd|西堤路
+西关大街|Xiguan St|西関大街
+文昌路|Wenchang Rd|文昌路
+锦城中路|Jincheng Rd|錦城中路
+长乐路|Changle Rd|長楽路
+东市大街|East Market St|東市大街
+望江路|Wangjiang Rd|望江路
+R　倒车|R　Reverse|R　後退
+氮气加速|Boost|ニトロ加速
+制动|Braking|ブレーキ
+坦克　/　履带驱动|Tank|戦車
+N₂O　氮气|N₂O　Nitro|N₂O　ニトロ
+隐藏地图 · 沿桥直行|Secret zone · Cross the bridge|隠しエリア · 橋を直進
+驶入金圈换乘|Enter the gold ring|金の輪で乗り換え
+提交成绩 · 全球排行榜|Submit score · Global rankings|スコア送信 · 世界ランキング
+暂停驾驶|Paused|一時停止
+IAI GRAND PRIX  /  日落湾|IAI GRAND PRIX  /  Sunset Bay|IAI GRAND PRIX  /  夕映え湾
+追逐结束　/　BUSTED|CHASE OVER|追跡終了
+开始比赛|Race|スタート
+继续驾驶|Resume|再開
+再来一局|Retry|もう一度
+警车出动！|Police in pursuit!|追跡開始！
+前方设卡！|Roadblock ahead!|前方に検問！
+增援赶到！|Backup arriving!|応援到着！
+双车拦截！|Two-car intercept!|挟み撃ち！
+全城通缉！|Most wanted!|指名手配！
+被警车截停|Busted|警察に捕まった
+隐藏地图开放 · 前往北岸金色入口|Bridge open · Follow the gold marker|開通！北の金の印へ
+空间太窄，去开阔处换车|Find more space to switch|広い場所で乗り換えよう
+坦克已解锁 · 重新按油门出发|Tank unlocked · Accelerate again|戦車解放 · アクセルを踏み直そう
+履带模式 · 可原地转向|Tank · Turn in place|戦車 · その場で旋回可能
+跑车模式|Sports car|スポーツカー
+发现隐藏地点  ·  天安门|Tiananmen discovered|天安門を発見
+返回日落湾|Back to Sunset Bay|夕映え湾に戻った
+海岸护栏|Guardrail|ガードレール
+封闭闸门|Locked gate|閉鎖ゲート
+警方路障|Roadblock|検問
+建筑|Building|建物
+行道树|Tree|街路樹
+路灯|Streetlight|街灯
+停靠车辆|Parked car|駐車車両
+施工路障|Barrier|工事柵
+牌坊|Archway|牌坊
+路牌|Road sign|道路標識
+华表|Stone column|華表
+广场灯柱|Lamp post|照明柱
+城楼|Gatehouse|城楼
+广场围墙|Square wall|広場の壁
+桥栏|Bridge rail|橋の欄干
+榜首虚位以待，来跑第一局吧！|No scores yet. Be the first!|一番乗りを目指そう！
+正在提交成绩…|Submitting…|送信中…
+正在加载全球成绩…|Loading scores…|読み込み中…
+按得分排名，同分时撞飞人数多者优先。|Ranked by score, then by hits.|得点順。同点なら人数が多い方が上位。
+未能确认成绩，请重试。重复提交只保留最佳成绩。|Please retry. Only your best score counts.|再送信してください。最高記録のみ保存されます。
+榜单加载失败，请检查网络后刷新。|Connection failed. Try refreshing.|接続できません。もう一度更新してください。
+每个浏览器保留最佳成绩。比赛结束后可自主提交。|One best per browser. Submit after a run if you wish.|ブラウザごとに最高記録を保存。終了後に任意で送信できます。
+提交即公开昵称、得分和撞飞人数，每个浏览器仅保留最佳成绩。|Your nickname, score and hits will be public. One best per browser.|名前、得点、人数が公開されます。ブラウザごとに最高記録のみ保存。
+本地版仅可查看。|Local copy is read-only. |ローカル版は閲覧のみ。
+进入网页版参赛|Play online|オンライン版で遊ぶ
+昵称限 1～12 个汉字、字母、数字、下划线或短横线|Use 1–12 letters, digits, underscores or hyphens.|名前は文字、数字、_、- で1～12文字。
+请允许浏览器保存玩家标识后再提交。|Allow local storage to submit scores.|送信にはブラウザの保存機能が必要です。
+成绩与连击记录不符，无法提交|Score and combo counts do not match.|得点とコンボ記録が一致しません。
+请求失败，请重试|Request failed. Try again.|送信できません。再試行してください。
+`.trim().split('\n').map(l=>{const [zh,en,ja]=l.split('|');return [zh,{en,ja}]}));
+let lang='zh';
+try{const saved=localStorage.getItem('hotblock.lang');if(['en','ja'].includes(saved))lang=saved}catch{}
+const say=(zh,en,ja)=>lang==='en'?en:lang==='ja'?ja:zh;
+function tr(v){
+ if(lang==='zh'||typeof v!=='string')return v;
+ if(v.startsWith('撞上'))return tr(v.slice(2))+say('',' crash','に衝突');
+ return words.get(v)?.[lang]??v
+}
+const captions=[];
+for(const root of document.querySelectorAll('#home,#tutorial,#keys,#touch,#homeBtn,#score small,#rankTitle,#rankLabel,#refreshRank,#error')){
+ const it=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ for(let n=it.nextNode();n;n=it.nextNode()){
+  const raw=n.data,key=raw.trim();
+  if(words.has(key))captions.push(()=>n.data=raw.replace(key,tr(key)))
+ }
+}
+function translatePage(){
+ document.documentElement.lang=say('zh-CN','en','ja');
+ for(const render of captions)render();
+ document.title=document.querySelector('h1').textContent+' · IAI GRAND PRIX';
+ $('driver').placeholder=$('driver').ariaLabel=tr('输入昵称');
+ $('raceRank').ariaLabel=tr('全球排行榜');$('raceRank').title=tr('全球排行榜')+' (B)';
+ $('pedal').ariaLabel=tr('油门');$('pause').ariaLabel=tr('暂停');$('closeRank').ariaLabel=tr('关闭排行榜');
+ $('language').value=lang;$('language').ariaLabel=tr('选择语言');
+ $('radar').ariaLabel=say('人群热力图，橙色代表密集人群，N 表示北方','Crowd map. Orange marks crowds. N is north.','人混みはオレンジ、Nは北');
+ prevHeat=-1
+}
+$('language').onchange=()=>{
+ lang=$('language').value;
+ try{localStorage.setItem('hotblock.lang',lang)}catch{}
+ translatePage();syncSound();$('language').blur()
+};
+
 const radar=$('radar').getContext('2d'),touch=navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches;
 document.body.classList.toggle('touch',touch);
 // Reuse the same glow beneath nearby groups of moving pedestrians.
@@ -1464,7 +1803,7 @@ const glow=document.createElement('canvas');glow.width=glow.height=96;
 }
 let clusters=[],sampleTime=-1;
 function findCrowds(){
- const walkers=pedestrians.filter(p=>!p.fly);
+ const walkers=(car.plaza?students:pedestrians).filter(p=>!p.fly&&(!p.bike||p.visible));
  const groups=walkers.map(p=>{
   let x=0,z=0,n=0;
   for(const q of walkers){
@@ -1502,7 +1841,8 @@ function map(){
   for(const p of paradePosts)mark(p,1.8,'#ff6745');
   if(!unlocked){mark(dock,6,'#ffde3b');mark(dock,3.2,'#404b2a')}
  }
- if(!car.plaza)crowdLayer(g);
+ crowdLayer(g);
+ if(car.plaza)for(const p of students)if(p.visible&&!p.fly)mark(p,1.56,'#fff06a');
  for(const p of obstacles)if(p.w>.4)mark(p,1.8,'#ff6745');
  for(const p of pedestrians)if(!p.fly)mark(p,1.48,'#fff06a');
  for(const p of checkpoints)mark(p,2.4,'#ff2936');
@@ -1519,11 +1859,11 @@ function map(){
  }
  g.fillStyle='#59ffe9';g.strokeStyle='#18172d';g.lineWidth=4;g.beginPath();g.moveTo(160,151);g.lineTo(142,197);g.lineTo(160,189);g.lineTo(178,197);g.closePath();g.stroke();g.fill()
 }
-function text(id,value){if($(id).textContent!==String(value))$(id).textContent=value}
+function text(id,value){value=tr(value);if($(id).textContent!==String(value))$(id).textContent=value}
 let prevHeat=-1;
 function hud(){
- text('value',String(points).padStart(6,'0'));text('hits','撞飞 '+hits+' 人');text('chain',combo>=2?'连击 ×'+combo:'');
- text('pass',passReady()?'◆ 北岸入口':'累计 '+gateCount+' / '+gateGoal);
+ text('value',String(points).padStart(6,'0'));text('hits',say('撞飞 '+hits+' 人',hits+' hits',hits+' 人'));text('chain',combo>=2?say('连击','Combo','コンボ')+' ×'+combo:'');
+ text('pass',passReady()?'◆ 北岸入口':say('累计 ','Total ','累計 ')+gateCount+' / '+gateGoal);
  $('pass').hidden=car.plaza;
  $('pass').classList.toggle('ready',passReady());
  const wanted=car.plaza?-1:heat;
@@ -1541,7 +1881,7 @@ function hud(){
  $('hud').classList.toggle('armored',car.armor);
  text('street',car.plaza?'天安门广场':district[round(grid(abs(sin(car.a))>.7?car.z:car.x)/64)+3]);
  const copDist=police.reduce((v,p)=>min(v,hypot(p.x-car.x,p.z-car.z)),Infinity);
- text('cop',copDist<80?'警车距你 '+round(copDist)+' m':'');
+ text('cop',copDist<80?say('警车距你 ','Police ','パトカーまで ')+round(copDist)+' m':'');
  text('kmh',round(abs(car.v)*3.6));text('gear',car.v<-.2?'R　倒车':car.turbo?'氮气加速':car.brake?'制动':car.armor?'坦克　/　履带驱动':'N₂O　氮气');
  $('nitro').style.width=car.boost+'%';let warning='';
  const s=sin(car.a),c=cos(car.a);
@@ -1550,9 +1890,9 @@ function hud(){
   const x=p.x-car.x,z=p.z-car.z,d=x*s-z*c;
   if(d>1&&abs(x*c+z*s)<13&&d<nearest)nearest=d
  }
- if(nearest<=110)warning='前方设卡 '+ceil(nearest)+' m';
+ if(nearest<=110)warning=say('前方设卡 ','Roadblock ','検問まで ')+ceil(nearest)+' m';
  else if(messageTime>0&&message!=='前方设卡')warning=message;
- else if(!car.plaza&&car.z<-152&&abs(car.x-gateX)<bridge&&cos(car.a)>.63)warning=passReady()?'隐藏地图 · 沿桥直行':'前方封闭 · 还差 '+(gateGoal-gateCount)+' 人';
+ else if(!car.plaza&&car.z<-152&&abs(car.x-gateX)<bridge&&cos(car.a)>.63)warning=passReady()?'隐藏地图 · 沿桥直行':say('前方封闭 · 还差 '+(gateGoal-gateCount)+' 人','Locked · '+(gateGoal-gateCount)+' more hits','閉鎖中 · あと'+(gateGoal-gateCount)+'人');
  else if(car.plaza&&!unlocked&&car.z>dock.z&&cos(car.a)>.55)warning='驶入金圈换乘';
  text('notice',warning);map()
 }
@@ -1592,10 +1932,10 @@ function toggleSound(){
 function syncSound(){
  if(master)master.gain.value=muted?0:.42;
  $('wave').setAttribute('d',muted?'M16 9l6 6m0-6-6 6':'M15 8q4 4 0 8M18 4q8 8 0 16');
- $('sound').ariaLabel=muted?'开启声音':'静音'
+ $('sound').ariaLabel=tr(muted?'开启声音':'静音')
 }
 function change(m){
- mode=m;clearInput();const home=m==='menu',help=m==='help',paused=m==='pause',loss=m==='lost';
+ mode=m;$('language').hidden=m!=='menu';clearInput();const home=m==='menu',help=m==='help',paused=m==='pause',loss=m==='lost';
  $('home').hidden=!home&&!help;$('shade').hidden=!paused&&!loss&&!help;
  $('hud').hidden=home||help;$('pause').hidden=m!=='play';$('sound').hidden=help||paused||loss;
  $('tutorial').hidden=!help;$('result').hidden=help;
@@ -1605,7 +1945,8 @@ function change(m){
  text('tag',help?'IAI GRAND PRIX  /  日落湾':paused?'PAUSE':'追逐结束　/　BUSTED');
  text('again',help?'开始比赛':paused?'继续驾驶':'再来一局');text('bestValue',record);
  if(!home&&!help){
-  $('result').innerHTML='<strong>'+points+'</strong> 分<p>撞飞 '+hits+' 人　 ·　 通缉 '+heat+' 星　 ·　 最高 '+max(record,points)+' 分</p>';hud()
+  const best=max(record,points);
+  $('result').innerHTML='<strong>'+points+'</strong>'+say(' 分',' pts',' 点')+'<p>'+say('撞飞 '+hits+' 人　 ·　 通缉 '+heat+' 星　 ·　 最高 '+best+' 分',hits+' hits　·　'+heat+' ★　·　Best '+best,hits+' 人　·　手配度 '+heat+' ★　·　最高 '+best+' 点')+'</p>';hud()
  }
  engines()
 }
@@ -1618,7 +1959,7 @@ function menu(){reset();change('menu');camera.fov=innerWidth<innerHeight?55:49}
 function pause(){if(mode==='play')change('pause');else if(mode==='pause')go()}
 $('go').onclick=go;$('guide').onclick=()=>change('help');$('again').onclick=go;$('homeBtn').onclick=menu;$('pause').onclick=pause;$('sound').onclick=toggleSound;
 addEventListener('keydown',e=>{
- if($('board').open||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
+ if(e.target===$('language')||$('board').open||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
  if(e.code==='KeyB'){openRank();return}
  if(e.code==='Enter'&&e.target===$('homeRank'))return;
  if(e.code==='KeyM'){toggleSound();return}
@@ -1708,7 +2049,7 @@ function frame(t){
  const dt=min(.085,(t-last)/1000);last=t;
  if(!$('board').open){advance(dt);drawView()}requestAnimationFrame(frame)
 }
-buildCity();buildAnnex();initPeople();resize();syncSound();menu();updateCamera(.1);requestAnimationFrame(frame)
+translatePage();buildCity();buildAnnex();initPeople();resize();syncSound();menu();updateCamera(.1);requestAnimationFrame(frame)
 
 const publicRace='https://biwabokubo1996.github.io/pugna2232.github.io/github-pages-site/hot-block/';
 const raceApi='https://dabai-scores-2232.ppugna.chatgpt.site/races';
@@ -1727,7 +2068,7 @@ function playerToken(){
 function showResults(rows){
  const list=$('rankRows');
  list.replaceChildren();
- if(!rows.length)list.textContent='榜首虚位以待，来跑第一局吧！';
+ if(!rows.length)list.textContent=tr('榜首虚位以待，来跑第一局吧！');
  rows.forEach(({nickname,hits,points},i)=>{
   const row=document.createElement('div');
   row.className='rankRow';
@@ -1749,13 +2090,14 @@ async function loadRank(payload){
   const res=await fetch(raceApi,{signal:ctrl.signal,credentials:'omit',...(submit?{method:'POST',body:JSON.stringify(payload)}:{})});
   const data=await res.json();
   if(rankRequest!==ctrl)return;
-  if(!res.ok){text('rankStatus',data.error||'请求失败，请重试');return}
+  if(!res.ok){text('rankStatus',(lang==='zh'||words.has(data.error))&&data.error||'请求失败，请重试');return}
   rankPersonal=data.personal;
   showResults(data.rows);
   if(submit){
    postedRun=true;rankForm.hidden=true;
    try{localStorage.setItem('hotblock.driver',payload.nickname)}catch{}
-   text('rankStatus',(data.updated?'已上榜':'保留个人最佳')+' · '+data.personal.nickname+'　全球第 '+data.personal.place+' 名　'+data.personal.points+' 分')
+   const {nickname,place,points:best}=data.personal;
+   text('rankStatus',say((data.updated?'已上榜':'保留个人最佳')+' · '+nickname+'　全球第 '+place+' 名　'+best+' 分',(data.updated?'Saved':'Best kept')+' · '+nickname+' · #'+place+' · '+best+' pts',(data.updated?'登録完了':'自己ベスト維持')+' · '+nickname+' · 世界'+place+'位 · '+best+'点'))
   }else text('rankStatus','按得分排名，同分时撞飞人数多者优先。')
  }catch{
   if(rankRequest===ctrl)text('rankStatus',submit?'未能确认成绩，请重试。重复提交只保留最佳成绩。':'榜单加载失败，请检查网络后刷新。')
@@ -1769,11 +2111,11 @@ function openRank(){
  clearInput();
  rankDialog.showModal();engines();
  rankForm.hidden=!onlineRace||mode!=='lost'||!points||postedRun;
- text('sendRank','提交 '+points+' 分');
+ text('sendRank',say('提交 '+points+' 分','Submit '+points,points+'点を送信'));
  text('rankNote',onlineRace?(rankForm.hidden?'每个浏览器保留最佳成绩。比赛结束后可自主提交。':'提交即公开昵称、得分和撞飞人数，每个浏览器仅保留最佳成绩。'):'本地版仅可查看。');
  if(!onlineRace){
   const link=document.createElement('a');link.href=publicRace;link.target='_blank';link.rel='noopener';
-  link.textContent='进入网页版参赛';$('rankNote').append(link)
+  link.textContent=tr('进入网页版参赛');$('rankNote').append(link)
  }
  try{driver.value=localStorage.getItem('hotblock.driver')||''}catch{}
  $('rankRows').replaceChildren();
