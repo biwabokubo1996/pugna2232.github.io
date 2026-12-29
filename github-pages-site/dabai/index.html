@@ -203,7 +203,7 @@ h2{margin:0;color:#ffda43;font-size:1.9em;text-shadow:0 .11em #802331;font-style
   <div id="manual">
    <p>向右推进，距离越远敌人越强。2000 米起双首领出现。检测亭绿圈回 35 血，每亭限一次，满血保留。</p>
    <div><canvas data-pic="jab"></canvas><b>连击　J</b><span>按住出拳，第三击踢飞对手。</span></div>
-   <div><canvas data-pic="chick"></canvas><b>叮咚鸡 K</b><span>沿路弹跳，命中一排居民。</span></div>
+   <div><canvas data-pic="chick"></canvas><b>叮咚鸡 K</b><span>沿路弹跳，每只最多命中 3 人。</span></div>
    <div><canvas data-pic="bark"></canvas><b>大狗叫 L</b><span>破盾、打断蓄力，震散飞行物。</span></div>
    <div><canvas data-pic="dash"></canvas><b>闪避　空格</b><span>短暂无敌，可以穿过人群。</span></div>
    <p>方向键、WASD 或摇杆移动。击败每位首领得 1000 分、回 30 血、重置双技能，并三选一强化。</p>
@@ -691,8 +691,10 @@ function playerStep(dt){
   h.fired=true;
   const target=foes.filter(o=>targetable(o)&&(o.x-h.x)*h.dir>=0).sort((a,b)=>dist(a,h)-dist(b,h))[0];
   const aim=target?clamp((target.y-h.y)*229/max(55,abs(target.x-h.x)),-70,70):0;
+  // A volley covers more lanes, but cannot hit a single target three times.
+  const hits=new Set();
   for(const drift of (perks.split?[-72,0,72]:[0])){
-   shots.push({kind:'chick',x:h.x+13*h.dir,y:h.y,z:33,vz:65,speed:229*h.dir,dy:aim+drift,dir:h.dir,time:0,hits:new Set(),bounce:0})
+   shots.push({kind:'chick',x:h.x+13*h.dir,y:h.y,z:33,vz:65,speed:229*h.dir,dy:aim+drift,dir:h.dir,time:0,hits,remaining:3,bounce:0})
   }
  }else if(h.act==='bark'&&!h.fired&&h.t>=.1){
   h.fired=true;shake=4;
@@ -765,7 +767,9 @@ function project(dt){
    if(s.z<=8){s.z=8;s.vz=185;s.bounce++;s.dy*=.4;tone('ding');burst(s.x,s.y-5,gold,3)}
    if(s.y<far||s.y>near){s.y=clamp(s.y,far,near);s.dy*=-.65}
    for(const o of foes)if(targetable(o)&&!s.hits.has(o.id)&&abs(o.x-s.x)<26&&abs(o.y-s.y)<21){
-    s.hits.add(o.id);hurt(o,32+12*perks.chick,s.dir,108,.44,'chick')
+    if(o.inv>0||o.act==='dash')continue;
+    s.hits.add(o.id);hurt(o,26+9*perks.chick,s.dir,108,.44,'chick');
+    if(--s.remaining===0)break
    }
   }else{
    if(abs(s.x-hero.x)<18&&abs(s.y-hero.y)<15&&!hero.inv&&hero.act!=='dash'){
@@ -773,7 +777,7 @@ function project(dt){
    }
   }
  }
- shots=shots.filter(s=>s.x>cam-64&&s.x<cam+W+88&&s.time<3.1&&!(s.bounce>3))
+ shots=shots.filter(s=>s.remaining!==0&&s.x>cam-64&&s.x<cam+W+88&&s.time<3.1&&!(s.bounce>3))
 }
 function step(dt){
  if(mode!=='run')return;
@@ -1420,16 +1424,17 @@ function prepareGroup(o){
  }
 }
 function skillTime(k){
- return k==='dash'?cooldown.dash-.1*perks.dash:cooldown[k]*(1-.12*perks.haste)
+ if(k==='dash')return cooldown.dash-.1*perks.dash;
+ return cooldown[k]*(100-(k==='chick'?6:12)*perks.haste)/100
 }
 const perkList=[
  {id:'jab',name:'重拳出击',pic:'jab',color:'#ff9676',text:'每拳伤害 +6，第三击踢腿伤害 +10'},
- {id:'chick',name:'叮咚鸡强化',pic:'chick',color:'#ffe064',text:'每只叮咚鸡的伤害 +12'},
+ {id:'chick',name:'叮咚鸡强化',pic:'chick',color:'#ffe064',cap:3,text:'叮咚鸡伤害 +9，最多强化 3 次'},
  {id:'bark',name:'大狗叫强化',pic:'bark',color:'#ffac5a',text:'每次声波伤害 +14'},
  {id:'dash',name:'灵活闪避',pic:'dash',color:'#6beaff',cap:4,text:'无敌延长 0.1 秒，闪避冷却减少 0.1 秒'},
  {id:'health',name:'加厚防护服',pic:'health',color:'#79f6aa',text:'生命上限 +25，同时恢复 25 点生命'},
- {id:'haste',name:'快速充能',pic:'haste',color:'#bca2ff',cap:5,text:'叮咚鸡和大狗叫的冷却各减少基础值的 12%'},
- {id:'split',name:'鸡群出动',pic:'chick',color:'#ffe064',cap:1,text:'每次发射 3 只叮咚鸡，向两侧散射'}
+ {id:'haste',name:'快速充能',pic:'haste',color:'#bca2ff',cap:5,text:'叮咚鸡冷却 −0.18 秒，大狗叫冷却 −0.6 秒'},
+ {id:'split',name:'鸡群出动',pic:'chick',color:'#ffe064',cap:1,text:'散射 3 只叮咚鸡，每轮每个目标只受一次伤害'}
 ];
 function perkSummary(){
  return perkList.filter(p=>perks[p.id]).map(p=>p.name+' ×'+perks[p.id]).join('　')
@@ -1458,10 +1463,11 @@ function perkIcon(canvas,p){
 }
 function showPerks(){
  const pool=perkList.filter(p=>!p.cap||perks[p.id]<p.cap);
- offers=[];
- for(let i=0;i<3;i++){
-  const n=floor(rand(0,i===0?3:pool.length));
-  offers.push(pool.splice(n,1)[0])
+ const attacks=pool.filter(p=>['jab','chick','bark'].includes(p.id));
+ offers=[attacks[floor(rand(0,attacks.length))]];
+ pool.splice(pool.indexOf(offers[0]),1);
+ while(offers.length<3){
+  offers.push(pool.splice(floor(rand(0,pool.length)),1)[0])
  }
  const root=$('cards');root.replaceChildren();
  $('defeated').textContent='击败'+pending[0]+'　·　+1000 分'+(pending.length>1?'　·　待选 '+pending.length+' 次':'');
