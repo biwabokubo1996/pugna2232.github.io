@@ -307,7 +307,7 @@ html[lang="ja"] h1{font-size:min(5.1vw,11vh)}
  <h2 id="heading"></h2>
  <div id="tutorial">
  <p>行人主要走人行道，少量行人从斑马线过街。每撞飞一名行人得 <b>100 分</b>，2.5 秒内连击，每次再多 25 分，单次最高 200 分。</p>
- <p><b>300 分</b> 警车追捕，<b>700 分</b> 第二辆警车出动。上坡加速较慢，下坡更快。避开警车、停靠车辆、灯杆、树和建筑，碰撞一次就结束。</p>
+ <p><b>300 分</b> 警车追捕，<b>700 分</b> 第二辆警车出动。上坡慢，下坡快。大运和坦克能撞飞警车和停泊车，跑车撞车即结束。所有车型都要避开固定障碍物。</p>
  <p class="desk">W / S 加速与刹车，按住 S 倒车。A / D 转向，也可用方向键。空格漂移，Shift 氮气，P 暂停。</p>
  <p class="mobile">左侧转向，右侧油门、刹车、漂移和氮气。长按刹车可倒车，建议横屏使用双指操作。</p>
  <p>单局 1500 分解锁大运重卡，3500 分解锁坦克。按 F 或点「开炮」清除前方车辆，每发装填 2.4 秒。</p>
@@ -2098,14 +2098,18 @@ function overlap(x,z,a,w,d,obj){
  return abs(dx)<obj.w+w*v+d*u&&abs(dz)<obj.d+d*v+w*u&&
  abs(dx*c+dz*s)<w+obj.w*v+obj.d*u&&abs(dx*s-dz*c)<d+obj.w*u+obj.d*v
 }
-function collision(x,z,a,w=1.015,d=2.14){
+function collision(x,z,a,w=1.015,d=2.14,ram=false){
  if(z-abs(sin(a))*w-abs(cos(a))*d<-edge+.29){
   if(abs(x-gateX)>bridge&&z>=-edge)return '海岸护栏';
   if(!passReady())return '封闭闸门';
   return northCollision(x,z,a,w,d)
  }
  if(abs(x)+abs(cos(a))*w+abs(sin(a))*d>edge-.29||abs(z)+abs(sin(a))*w+abs(cos(a))*d>edge-.29)return '海岸护栏';
- for(const list of [obstacles,blocks])for(const item of list)if(!item.cleared&&overlap(x,z,a,w,d,item))return item.label;
+ for(const list of [obstacles,blocks])for(const item of list){
+  if(item.cleared||!overlap(x,z,a,w,d,item))continue;
+  if(ram&&item.park){item.cleared=true;flingCar(item.park,true);continue}
+  return item.label
+ }
  return ''
 }
 function disposeObject(o){
@@ -2115,8 +2119,49 @@ function clearPursuit(){
  for(const p of police)disposeObject(p.model);
  police.length=0
 }
+// Wrecks are visual only. Keep parked meshes so restarting restores the same street.
+const wrecks=[];
+function flingCar(model,parked){
+ const pos=model.position,s=sin(car.a),c=cos(car.a);
+ const dx=pos.x-car.x,dz=pos.z-car.z,side=dx*c+dz*s;
+ const sign=abs(side)>.15?Math.sign(side):(Math.random()<.5?-1:1);
+ const lateral=sign*rand(6,9),forward=car.v*.53+clamp(dx*s-dz*c,-3,3);
+ const shadowMesh=model.children.find(m=>m.material===shade);
+ if(shadowMesh)shadowMesh.visible=false;
+ wrecks.push({model,parked,shadowMesh,origin:pos.clone(),rotation:model.quaternion.clone(),
+  x:pos.x,y:pos.y+.73,z:pos.z,vx:forward*s+lateral*c,vz:-forward*c+lateral*s,
+  vy:8+min(4,abs(car.v)*.14),spin:-sign*rand(4.7,6.6),age:0,bounces:0});
+ shake=max(shake,.16);rumble=max(rumble,.32);
+ stars(pos.x,.72,pos.z,21,0xff9b2c);blip(155,35,.28,.32,'sawtooth')
+}
+function retireWreck(i){
+ const w=wrecks[i],m=w.model;
+ if(w.parked){
+  m.visible=false;m.position.copy(w.origin);m.quaternion.copy(w.rotation);m.scale.setScalar(1);
+  if(w.shadowMesh)w.shadowMesh.visible=true
+ }else disposeObject(m);
+ wrecks.splice(i,1)
+}
+function moveWrecks(dt){
+ for(let i=wrecks.length-1;i>=0;i--){
+  const w=wrecks[i],m=w.model;
+  w.age+=dt;
+  w.x+=w.vx*dt;w.z+=w.vz*dt;w.vy-=19*dt;w.y+=w.vy*dt;
+  m.rotateZ(w.spin*dt);m.rotateX(1.8*dt);m.rotateY(w.spin*.24*dt);
+  const floorY=ground(w.x,w.z)+1;
+  if(w.y<floorY&&w.vy<0){
+   w.y=floorY;w.vy*=-.32;w.vx*=.58;w.vz*=.58;w.spin*=.56;
+   if(++w.bounces===1)stars(w.x,.18,w.z,9,0xffb341)
+  }
+  if(w.bounces>=2||w.age>2){retireWreck(i);continue}
+  if(w.bounces)m.scale.setScalar(clamp(w.vy*.19+.48,.05,1));
+  m.position.set(0,-.73*m.scale.y,0).applyQuaternion(m.quaternion);
+  m.position.x+=w.x;m.position.y+=w.y;m.position.z+=w.z
+ }
+}
 function reset(){
  counts.fill(0);
+ while(wrecks.length)retireWreck(wrecks.length-1);
  clearPursuit();
  for(const a of sparks){scene.remove(a.s);a.s.material.dispose()}
  sparks.length=0;
@@ -2207,6 +2252,10 @@ function intercept(p,x,z,a,oldX,oldZ,oldA){
   const f=i/steps;
   if(!carContact(oldX+dx*f,oldZ+dz*f,oldA+da*f,car.truck?1.32:car.armor?1.8:1.1,car.truck?4.26:car.armor?2.96:2.22,p.x+px*f,p.z+pz*f,p.a+pa*f))continue;
   const t=max(0,(i-1)/steps);
+  if(car.truck||car.armor){
+   seatVehicle(p.model,p.x+px*f,p.z+pz*f,p.a+pa*f);
+   flingCar(p.model,false);return true
+  }
   car.x=oldX+dx*t;car.z=oldZ+dz*t;car.a=oldA+da*t;
   p.x+=px*t;p.z+=pz*t;p.a+=pa*t;
   seatVehicle(p.model,p.x,p.z,p.a);
@@ -2234,7 +2283,10 @@ function patrol(dt,oldX=car.x,oldZ=car.z,oldA=car.a){
    p.stuck+=dt;p.speed*=.8;x=p.x;z=p.z;a+=dt*(i%2?-3.4:3.4);
    if(blocked())a=p.a
   }else p.stuck=0;
-  if(intercept(p,x,z,a,oldX,oldZ,oldA))return;
+  if(intercept(p,x,z,a,oldX,oldZ,oldA)){
+   if(mode!=='play')return;
+   police.splice(i,1);policeTimer=max(policeTimer,3.5);continue
+  }
   p.x=x;p.z=z;p.a=a;
   seatVehicle(p.model,p.x,p.z,p.a);
   p.model.lights.forEach((m,j)=>m.material.color.set((floor(time*8)+j)%2?0xff1538:0x168aff));
@@ -2288,7 +2340,7 @@ function drive(dt){
  car.x+=sin(a)*travel;car.z-=cos(a)*travel;
  facing+=wrap(car.a-facing)*min(1,dt*6.6);
  car.spin=wrap(car.spin-car.v*dt/(car.truck?.557:.412));syncCar();
- const impact=car.truck?collision(car.x,car.z,car.a,1.32,4.26):car.armor?collision(car.x,car.z,car.a,1.8,2.96):collision(car.x,car.z,car.a);
+ const impact=car.truck?collision(car.x,car.z,car.a,1.32,4.26,true):car.armor?collision(car.x,car.z,car.a,1.8,2.96,true):collision(car.x,car.z,car.a);
  if(impact){end('撞上'+impact);return}
  secretDrive();
  streak=max(0,streak-dt);if(!streak)combo=0;
@@ -2350,7 +2402,7 @@ const words=new Map(`
 300 分|At 300 points|300点
 警车追捕，|the police give chase. |で追跡開始。
 700 分|At 700|700点
-第二辆警车出动。上坡加速较慢，下坡更快。避开警车、停靠车辆、灯杆、树和建筑，碰撞一次就结束。|a second cop joins. Acceleration slows uphill and increases downhill. Hitting a police car, parked car, lamp, tree or building ends your run.|でパトカーがもう1台出動。上りでは加速が鈍り、下りでは速くなります。パトカーや障害物にぶつかると終了。
+第二辆警车出动。上坡慢，下坡快。大运和坦克能撞飞警车和停泊车，跑车撞车即结束。所有车型都要避开固定障碍物。|a second cop joins. Gain speed downhill. The truck and tank can ram police and parked cars. A collision ends a sports car run. All vehicles must avoid fixed obstacles.|でパトカーがもう1台出動。下り坂で加速。トラックと戦車はパトカーや駐車車両を弾き飛ばせます。スポーツカーは衝突で終了。全車とも固定障害物に注意。
 W / S 加速与刹车，按住 S 倒车。A / D 转向，也可用方向键。空格漂移，Shift 氮气，P 暂停。|W / S to accelerate or brake. Hold S to reverse. Steer with A / D or arrow keys. Space to drift, Shift for nitro, P to pause, B for rankings.|Wで加速、Sでブレーキ、長押しで後退。A・Dか矢印キーで操作。スペースでドリフト、Shiftでニトロ、Pで一時停止、Bでランキング。
 左侧转向，右侧油门、刹车、漂移和氮气。长按刹车可倒车，建议横屏使用双指操作。|Steer on the left. Use the pedal, brake, drift and nitro on the right. Hold brake to reverse. Try landscape mode with both thumbs.|左でハンドル操作、右でアクセル、ブレーキ、ドリフト、ニトロ。ブレーキ長押しで後退。横画面での両手操作がおすすめ。
 小地图|Minimap|ミニマップ
@@ -2982,7 +3034,7 @@ function advance(dt){
   hud()
  }
  if(mode==='crash'){crashTimer-=dt;if(crashTimer<=0)change('lost')}
- updateStars(dt);updateCamera(dt);if(car.armor&&mode==='play')gunHUD();engines()
+ moveWrecks(dt);updateStars(dt);updateCamera(dt);if(car.armor&&mode==='play')gunHUD();engines()
 }
 const rear=new T.PerspectiveCamera(23,4,.28,58),mirrorWorld=new T.Scene(),mirrorEye=new T.OrthographicCamera(-1,1,1,-1,0,2);
 const mirrorTex=new T.WebGLRenderTarget(touch?384:640,touch?96:160);
