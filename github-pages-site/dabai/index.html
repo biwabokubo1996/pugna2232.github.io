@@ -475,7 +475,7 @@ const info={
  courier:[49,72,'快递员'],dancer:[52,44,'广场舞领队'],guard:[88,41,'保安'],
  hero:[120,109,'大白'],uncle:[48,32,'背心大叔'],aunt:[55,38,'买菜阿姨'],thrower:[36,30,'拖鞋哥'],boss:[240,32,'楼长']
 };
-const cooldown={chick:2.5,bark:5,dash:1.05};
+const cooldown={chick:3,bark:5,dash:1.05};
 function actor(type,x,y){
  const [hp,speed,name]=info[type];
  return{type,x,y,dir:type==='hero'?1:-1,hp,maxHp:hp,speed,name,z:0,vy:0,slide:0,act:'idle',t:0,duration:0,phase:rand(0,6),walk:0,
