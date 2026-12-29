@@ -140,6 +140,56 @@ h2{font-size:clamp(30px,6vh,52px);margin-bottom:18px}
 .touch #speed span{padding-bottom:3px}
 }
 @media(max-width:360px){#score{padding:5px}#value{font-size:17px}#stars{font-size:13px}#heat{font-size:8px}#wanted{padding:6px}.buttons button{width:29px}}
+#best{display:flex;align-items:center;gap:1.5em}
+.rankLink{display:inline-flex;align-items:center;gap:.6em;padding:.62em 1em;background:#151832ee;color:#ffe365;border-color:#ffda5699;letter-spacing:.06em;white-space:nowrap}
+.rankLink:before,#raceRank:before{content:"";display:inline-block;background:#ffe04c;width:1.35em;height:1.35em;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' d='M7 5H2q0 7 6 7m9-7h5q0 7-6 7M12 14v6m-6 1h12'/%3E%3Cpath d='M6 2h12q0 14-6 14T6 2'/%3E%3C/svg%3E") center/contain no-repeat}
+#endRank{font-size:14px}
+#raceRank{pointer-events:auto;position:absolute;inset:0;width:100%;height:100%;background:transparent;border:none;display:flex;align-items:end;justify-content:end;padding:0 10px 10px;font-size:13px}
+#hits{margin-right:19px}
+#board{width:min(510px,94vw);height:min(650px,92dvh);padding:0;border:none;border-top:4px solid #ffdc3c;border-radius:16px;background:linear-gradient(145deg,#222744,#12162c 55%);color:#fff;box-shadow:0 25px 90px #03051faa;font-size:15px;overflow:auto}
+#board[open]{display:flex;flex-direction:column}
+#board::backdrop{background:#080d23b8}
+#board,#board *{touch-action:pan-y}
+#board header,#rankForm{display:flex;align-items:center;gap:10px;padding:16px 20px}
+#board h2{margin:0;font-size:24px;letter-spacing:.03em}
+#board header b{background:#ffda38;font:italic 900 13px Arial;color:#15182e;padding:3px 7px;transform:skew(-8deg)}
+#board button{min-height:36px;padding:0 12px}
+#board button:disabled{opacity:.6}
+#refreshRank{margin-left:auto;font-size:13px}
+#board #closeRank{font:24px Arial;width:36px;padding:0}
+#rankLabel{font-size:12px;background:#0c10276e;color:#c2cce6;letter-spacing:.12em;padding-block:9px}
+.rankRow{display:grid;align-items:center;grid-template-columns:46px 1fr 18% 23%;gap:6px;text-align:right;padding:11px 20px;font-variant-numeric:tabular-nums;border-bottom:1px solid #ffffff0f}
+.rankRow span:first-child{text-align:center}
+.rankRow span:nth-child(2){text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rankRows{flex:1;min-height:62px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#4c557a transparent}
+#rankRows:has(:first-child){padding:0}
+#rankRows:not(:has(*)){text-align:center;color:#d8ddf2;padding-top:6vh}
+#rankRows .rankRow span:first-child{font:italic 900 16px Arial;color:#a9b4da;justify-self:center;padding:3px 0;width:30px}
+#rankRows .rankRow:nth-child(-n+3) span:first-child{background:#ffd439;color:#172037;transform:skew(-10deg)}
+#rankRows .rankRow:nth-child(2) span:first-child{background:#d6e3ef}
+#rankRows .rankRow:nth-child(3) span:first-child{background:#ffa266}
+#rankRows .rankRow span:last-child{font:italic 900 18px Arial;color:#ffde48}
+#rankRows .mine{background:#ffdb381a;box-shadow:inset 4px 0 #ffda38}
+#rankStatus,#rankForm,#board footer{padding:0 20px}
+#rankStatus{border-top:1px solid #ffffff25;padding-top:12px;color:#ffe26a;font-size:14px}
+#board footer{font-size:12px;color:#c0c9e3;font-weight:500;padding-block:8px 16px}
+#board a{color:#fff}
+#rankForm{padding-top:10px}
+#driver{flex:1;min-width:0;background:#090e24;border:1px solid #56618a;border-radius:8px;padding:9px;color:white;font:16px sans-serif;user-select:text;touch-action:auto}
+#sendRank{background:#ffda38;color:#171931}
+@media(orientation:portrait){#best{justify-content:center}}
+@media(max-width:640px),(max-height:540px){
+ #board{font-size:13px;height:95dvh}
+ #board h2{font-size:18px}
+ #board header,#rankForm,.rankRow,#rankStatus,#board footer{padding-inline:12px;gap:6px}
+ #board header{padding-block:7px}
+ #rankLabel,#board footer,.rankRow{padding-block:6px}
+ #rankStatus,#rankForm{padding-top:5px;font-size:12px}
+ .rankRow{grid-template-columns:34px 1fr 16% 23%}
+ #rankRows .rankRow span:last-child{font-size:15px}
+ #raceRank{font-size:10px;padding:0 6px 6px}
+ #endRank{font-size:12px}
+}
 </style></head>
 <body>
 <canvas id="view"></canvas>
@@ -151,12 +201,12 @@ h2{font-size:clamp(30px,6vh,52px);margin-bottom:18px}
   <div class="en">IAI GRAND PRIX <b></b></div>
   <p>撞飞行人，连击加分。甩开追兵，别撞上路障！</p>
   <div class="actions"><button class="main" id="go">开始比赛　❯❯</button><button id="guide">玩法说明</button></div>
-  <div id="best">最佳成绩　<strong id="bestValue">0</strong></div>
+  <div id="best"><span>最佳成绩　<strong id="bestValue">0</strong></span><button id="homeRank" class="rankLink">全球排行榜</button></div>
  </div>
  <div class="place"><b>01</b> /　日落湾　·　自由驾驶</div>
 </div>
 <div id="hud" hidden>
- <section id="score"><small>得分　/　SCORE</small><div id="value"></div><span id="hits"></span><div id="chain"></div></section>
+ <section id="score"><small>得分　/　SCORE</small><div id="value"></div><span id="hits"></span><div id="chain"></div><button id="raceRank" aria-label="全球排行榜" title="全球排行榜 (B)"></button></section>
  <div id="mirror" hidden></div><section id="wanted"><div id="stars"></div><small id="heat"></small></section>
  <section id="map"><canvas width="320" height="320" id="radar" aria-label="人群热力图，橙色代表密集人群，N 表示北方"></canvas><b id="street"></b><div id="pass"></div></section>
  <div id="speed"><b id="kmh"></b> <span>KM/H</span><div class="nitro"><i id="nitro"></i></div><small id="gear"></small></div>
@@ -180,9 +230,21 @@ h2{font-size:clamp(30px,6vh,52px);margin-bottom:18px}
  <p><b>小地图</b>　黄点是行人，橙色光圈标出密集人群，红点是障碍，蓝点是警车。N 指向北方。</p>
  <p><b>隐藏地图</b>　累计撞飞 60 人后北岸大桥开放，跨局保留。沿小地图金色菱形指示过桥，驶入金圈换车。</p></div>
  <div id="result"></div>
+ <button class="rankLink" id="endRank"></button>
  <div class="actions"><button id="again" class="main"></button><button id="homeBtn">返回首页</button></div>
 </div></div>
 <div id="error" hidden>浏览器未启用 WebGL 2，请用开启图形加速的 Chrome 或 Edge 打开。</div>
+<dialog id="board" aria-labelledby="rankTitle">
+ <header><h2 id="rankTitle">全球排行榜</h2><b>TOP 50</b><button id="refreshRank">刷新</button><button id="closeRank" aria-label="关闭排行榜" autofocus>×</button></header>
+ <div id="rankLabel" class="rankRow"><span>名次</span><span>车手</span><span>撞飞</span><span>得分</span></div>
+ <div id="rankRows" tabindex="0"></div>
+ <div id="rankStatus" role="status"></div>
+ <form id="rankForm" hidden>
+  <input id="driver" aria-label="车手昵称" placeholder="输入昵称" autocomplete="off" required>
+  <button id="sendRank" type="submit"></button>
+ </form>
+ <footer id="rankNote"></footer>
+</dialog>
 <script>/*The MIT License
 
 Copyright © 2010-2023 three.js authors
@@ -1144,9 +1206,10 @@ scene.add(car.model);
 let mode='menu',time=0,elapsed=0,points=0,hits=0,combo=0,streak=0,heat=0,record=0,roadTimer=0,policeTimer=0,shake=0,rumble=0,crashTimer=0,message='',messageTime=0,facing=0,reason='',muted=false;
 try{record=+localStorage.getItem('hotblock.best')||0;muted=localStorage.getItem('hotblock.muted')==='1'}catch{}
 const levels=[300,700,1300,2100,3200];
+const counts=[0,0,0,0,0];
 const notice=t=>{message=t;messageTime=2.5};
 function award(){
- combo=streak>0?min(5,combo+1):1;streak=2.5;hits++;
+ combo=streak>0?min(5,combo+1):1;streak=2.5;hits++;counts[combo-1]++;
  const gain=100+(combo-1)*25;points+=gain;shake=max(shake,.075);
  const wanted=levels.filter(n=>points>=n).length;
  blip(390+80*combo,1180,.15,.1,'triangle');
@@ -1185,6 +1248,7 @@ function clearPursuit(){
  police.length=checkpoints.length=0
 }
 function reset(){
+ counts.fill(0);
  clearPursuit();
  for(const a of sparks){scene.remove(a.s);a.s.material.dispose()}
  sparks.length=0;
@@ -1225,7 +1289,9 @@ function policeSpawn(){
   const jx=abs(x-car.x)>abs(z-car.z);
   if(hypot(x-car.x,z-car.z)<20){if(jx)x+=x>0?-64:64;else z+=z>0?-64:64}
  }
- const model=makeCar('police'),p={x,z,a:atan2(car.x-x,z-car.z),model,speed:9,age:0,way:null,stuck:0};
+ const a=atan2(car.x-x,z-car.z);
+ if(hypot(x-car.x,z-car.z)<12||collision(x,z,a,1.1,2.22)||police.some(q=>hypot(x-q.x,z-q.z)<5))return;
+ const model=makeCar('police'),p={x,z,a,model,speed:9,way:null,stuck:0};
  scene.add(model);police.push(p)
 }
 function setBlock(){
@@ -1264,7 +1330,29 @@ function nextCorner(p){
  }
  return list.sort((a,b)=>a.cost-b.cost)[0]||{x,z}
 }
-function patrol(dt){
+// Transform the first body into the second car's local frame for a four-axis SAT test.
+function carContact(x,z,a,w,d,px,pz,pa){
+ const dx=x-px,dz=z-pz,c=cos(pa),s=sin(pa);
+ return overlap(dx*c+dz*s,dz*c-dx*s,a-pa,w,d,{x:0,z:0,w:1.1,d:2.22})
+}
+function intercept(p,x,z,a,oldX,oldZ,oldA){
+ const dx=car.x-oldX,dz=car.z-oldZ,da=car.a-oldA;
+ const px=x-p.x,pz=z-p.z,pa=a-p.a;
+ const reach=hypot(dx-px,dz-pz)+3.6*abs(da)+2.5*abs(pa);
+ if(hypot(oldX-p.x,oldZ-p.z)>reach+(car.armor?6.1:5))return false;
+ const steps=max(1,ceil(reach/.09));
+ for(let i=0;i<=steps;i++){
+  const f=i/steps;
+  if(!carContact(oldX+dx*f,oldZ+dz*f,oldA+da*f,car.armor?1.8:1.1,car.armor?2.96:2.22,p.x+px*f,p.z+pz*f,p.a+pa*f))continue;
+  const t=max(0,(i-1)/steps);
+  car.x=oldX+dx*t;car.z=oldZ+dz*t;car.a=oldA+da*t;
+  p.x+=px*t;p.z+=pz*t;p.a+=pa*t;
+  p.model.position.set(p.x,.03,p.z);p.model.rotation.y=-p.a;
+  end('被警车截停');return true
+ }
+ return false
+}
+function patrol(dt,oldX=car.x,oldZ=car.z,oldA=car.a){
  policeTimer-=dt;roadTimer-=dt;
  if(heat&&police.length<heat&&policeTimer<=0){policeSpawn();policeTimer=2}
  if(heat>=2&&roadTimer<=0)roadTimer=setBlock()?10-heat:.42;
@@ -1274,30 +1362,30 @@ function patrol(dt){
  }
  for(let i=police.length-1;i>=0;i--){
   const p=police[i],d=hypot(p.x-car.x,p.z-car.z);
-  p.age+=dt;
   if(d>110||p.stuck>2.3){disposeObject(p.model);police.splice(i,1);continue}
   const open=lineOpen(p.x,p.z,car.x,car.z);
   if(open)p.way=null;
   else if(!p.way||hypot(p.way.x-p.x,p.way.z-p.z)<4)p.way=nextCorner(p);
   let tx=p.way?p.way.x:car.x,tz=p.way?p.way.z:car.z;
   const desired=atan2(tx-p.x,p.z-tz),delta=wrap(desired-p.a);
-  p.a+=clamp(delta,-dt*2.85,dt*2.85);
+  let a=p.a+clamp(delta,-dt*2.85,dt*2.85);
   p.speed=mix(p.speed,(19+heat*2+d*.055)*clamp(1-abs(delta)*.68,.15,1),dt*2.4);
-  const speed=p.speed*dt,x=p.x+sin(p.a)*speed,z=p.z-cos(p.a)*speed;
-  if(!collision(x,z,p.a,.92,1.82)){p.x=x;p.z=z;p.stuck=0}
-  else{p.stuck+=dt;p.a+=dt*(i%2?-3.4:3.4)}
+  const speed=p.speed*dt;
+  let x=p.x+sin(a)*speed,z=p.z-cos(a)*speed;
+  const blocked=()=>collision(x,z,a,1.1,2.22)||police.some(q=>q!==p&&carContact(x,z,a,1.1,2.22,q.x,q.z,q.a));
+  if(blocked()){
+   p.stuck+=dt;p.speed*=.8;x=p.x;z=p.z;a+=dt*(i%2?-3.4:3.4);
+   if(blocked())a=p.a
+  }else p.stuck=0;
+  if(intercept(p,x,z,a,oldX,oldZ,oldA))return;
+  p.x=x;p.z=z;p.a=a;
   p.model.position.set(p.x,.03,p.z);p.model.rotation.y=-p.a;
   p.model.lights.forEach((m,j)=>m.material.color.set((floor(time*8)+j)%2?0xff1538:0x168aff));
-  if(d<4.7&&p.age>1.25){
-   for(const t of [-1.16,0,1.16]){
-    const x=p.x+sin(p.a)*t,z=p.z-cos(p.a)*t;
-    if(overlap(car.x,car.z,car.a,car.armor?1.79:.96,car.armor?2.95:2.02,{x,z,w:.88,d:.88})){end('被警车截停');return}
-   }
-  }
  }
 }
 const held=k=>keys.has(k)||[...presses.values()].includes(k);
 function drive(dt){
+ const oldX=car.x,oldZ=car.z,oldA=car.a;
  elapsed+=dt;
  const left=held('KeyA')||held('ArrowLeft'),right=held('KeyD')||held('ArrowRight'),up=held('KeyW')||held('ArrowUp'),down=held('KeyS')||held('ArrowDown'),drift=held('Space');
  const steer=Number(right)-Number(left),boost=held('ShiftLeft')||held('ShiftRight');
@@ -1339,7 +1427,7 @@ function drive(dt){
  if(impact){end('撞上'+impact);return}
  secretDrive();
  streak=max(0,streak-dt);if(!streak)combo=0;
- updatePeople(dt,!car.plaza);if(!car.plaza)patrol(dt);
+ updatePeople(dt,!car.plaza);if(!car.plaza)patrol(dt,oldX,oldZ,oldA);
  if(!car.armor&&drift&&abs(car.v)>6&&abs(car.steer)>.25&&Math.random()<.26)stars(car.x-sin(car.a)*1.6,.08,car.z+cos(car.a)*1.6,1,0x9eabc1)
 }
 function updateCamera(dt){
@@ -1488,7 +1576,7 @@ function blip(f,t,d,v,type){
 }
 function engines(){
  if(!engine)return;
- const t=audioCtx.currentTime,on=mode==='play'&&!muted;
+ const t=audioCtx.currentTime,on=mode==='play'&&!muted&&!$('board').open;
  const set=(p,v)=>p.setTargetAtTime(v,t,.06);
  set(motor.gain,on?.029+abs(car.v)*.0016:0);set(engine.frequency,36+abs(car.v)*2.2+abs(car.v)%11*4+sin(time*16)*1.6);
  if(car.armor){set(engine.frequency,30+abs(car.v)*1.55+sin(35*time)*2.5);set(motor.gain,on?.061+abs(car.v)*.0016:0)}
@@ -1511,6 +1599,8 @@ function change(m){
  $('home').hidden=!home&&!help;$('shade').hidden=!paused&&!loss&&!help;
  $('hud').hidden=home||help;$('pause').hidden=m!=='play';$('sound').hidden=help||paused||loss;
  $('tutorial').hidden=!help;$('result').hidden=help;
+ $('endRank').hidden=help;
+ text('endRank',loss&&points&&location.protocol==='https:'?'提交成绩 · 全球排行榜':'全球排行榜');
  text('heading',help?'玩法说明':paused?'暂停驾驶':reason);
  text('tag',help?'IAI GRAND PRIX  /  日落湾':paused?'PAUSE':'追逐结束　/　BUSTED');
  text('again',help?'开始比赛':paused?'继续驾驶':'再来一局');text('bestValue',record);
@@ -1520,6 +1610,7 @@ function change(m){
  engines()
 }
 function go(){
+ if(mode!=='pause')postedRun=false;
  sound();if(mode!=='pause')reset();change('play');camera.fov=innerWidth<innerHeight?71:58;
  blip(140,480,.22,.08,'triangle')
 }
@@ -1527,7 +1618,9 @@ function menu(){reset();change('menu');camera.fov=innerWidth<innerHeight?55:49}
 function pause(){if(mode==='play')change('pause');else if(mode==='pause')go()}
 $('go').onclick=go;$('guide').onclick=()=>change('help');$('again').onclick=go;$('homeBtn').onclick=menu;$('pause').onclick=pause;$('sound').onclick=toggleSound;
 addEventListener('keydown',e=>{
- if(e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
+ if($('board').open||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
+ if(e.code==='KeyB'){openRank();return}
+ if(e.code==='Enter'&&e.target===$('homeRank'))return;
  if(e.code==='KeyM'){toggleSound();return}
  if(e.code==='Escape'||e.code==='KeyP'){mode==='help'?menu():pause();return}
  if(mode!=='play'){
@@ -1554,7 +1647,7 @@ function resize(){
 }
 addEventListener('resize',resize);
 function advance(dt){
- if(mode==='pause'||mode==='lost'||mode==='help')return;
+ if($('board').open||mode==='pause'||mode==='lost'||mode==='help')return;
  time+=dt;shake=max(0,shake-dt*1.2);messageTime=max(0,messageTime-dt);
  rumble=max(0,rumble-4.6*dt);
  if(mode==='menu')updatePeople(dt,false);
@@ -1613,8 +1706,99 @@ function drawView(){
 let last=0;
 function frame(t){
  const dt=min(.085,(t-last)/1000);last=t;
- advance(dt);drawView();requestAnimationFrame(frame)
+ if(!$('board').open){advance(dt);drawView()}requestAnimationFrame(frame)
 }
 buildCity();buildAnnex();initPeople();resize();syncSound();menu();updateCamera(.1);requestAnimationFrame(frame)
+
+const publicRace='https://biwabokubo1996.github.io/pugna2232.github.io/github-pages-site/hot-block/';
+const raceApi='https://dabai-scores-2232.ppugna.chatgpt.site/races';
+const onlineRace=location.origin===new URL(publicRace).origin;
+const rankDialog=$('board'),driver=$('driver'),rankForm=$('rankForm');
+let rankRequest,rankPersonal,postedRun;
+function playerToken(){
+ const key='hotblock.player';
+ let id=localStorage.getItem(key);
+ if(!/^[a-f0-9]{32}$/.test(id)){
+  id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+  localStorage.setItem(key,id)
+ }
+ return id
+}
+function showResults(rows){
+ const list=$('rankRows');
+ list.replaceChildren();
+ if(!rows.length)list.textContent='榜首虚位以待，来跑第一局吧！';
+ rows.forEach(({nickname,hits,points},i)=>{
+  const row=document.createElement('div');
+  row.className='rankRow';
+  if(rankPersonal?.place===i+1&&rankPersonal.nickname===nickname&&rankPersonal.points===points&&rankPersonal.hits===hits)row.classList.add('mine');
+  for(const val of [i+1,nickname,hits,points.toLocaleString('en-US')]){
+   const cell=document.createElement('span');cell.textContent=val;row.append(cell)
+  }
+  list.append(row)
+ });
+ list.scrollTop=0
+}
+async function loadRank(payload){
+ rankRequest?.abort();
+ const ctrl=rankRequest=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000);
+ const submit=!!payload;
+ $('sendRank').disabled=$('refreshRank').disabled=driver.disabled=true;
+ text('rankStatus',submit?'正在提交成绩…':'正在加载全球成绩…');
+ try{
+  const res=await fetch(raceApi,{signal:ctrl.signal,credentials:'omit',...(submit?{method:'POST',body:JSON.stringify(payload)}:{})});
+  const data=await res.json();
+  if(rankRequest!==ctrl)return;
+  if(!res.ok){text('rankStatus',data.error||'请求失败，请重试');return}
+  rankPersonal=data.personal;
+  showResults(data.rows);
+  if(submit){
+   postedRun=true;rankForm.hidden=true;
+   try{localStorage.setItem('hotblock.driver',payload.nickname)}catch{}
+   text('rankStatus',(data.updated?'已上榜':'保留个人最佳')+' · '+data.personal.nickname+'　全球第 '+data.personal.place+' 名　'+data.personal.points+' 分')
+  }else text('rankStatus','按得分排名，同分时撞飞人数多者优先。')
+ }catch{
+  if(rankRequest===ctrl)text('rankStatus',submit?'未能确认成绩，请重试。重复提交只保留最佳成绩。':'榜单加载失败，请检查网络后刷新。')
+ }finally{
+  clearTimeout(timer);
+  if(rankRequest===ctrl)$('sendRank').disabled=$('refreshRank').disabled=driver.disabled=false
+ }
+}
+function openRank(){
+ if(rankDialog.open||mode==='crash'||mode==='help')return;
+ clearInput();
+ rankDialog.showModal();engines();
+ rankForm.hidden=!onlineRace||mode!=='lost'||!points||postedRun;
+ text('sendRank','提交 '+points+' 分');
+ text('rankNote',onlineRace?(rankForm.hidden?'每个浏览器保留最佳成绩。比赛结束后可自主提交。':'提交即公开昵称、得分和撞飞人数，每个浏览器仅保留最佳成绩。'):'本地版仅可查看。');
+ if(!onlineRace){
+  const link=document.createElement('a');link.href=publicRace;link.target='_blank';link.rel='noopener';
+  link.textContent='进入网页版参赛';$('rankNote').append(link)
+ }
+ try{driver.value=localStorage.getItem('hotblock.driver')||''}catch{}
+ $('rankRows').replaceChildren();
+ loadRank()
+}
+rankForm.onsubmit=e=>{
+ e.preventDefault();
+ if(rankForm.hidden||mode!=='lost'||!onlineRace||$('sendRank').disabled)return;
+ const nickname=driver.value.trim();
+ if(!/^[\p{L}\p{N}_-]{1,12}$/u.test(nickname)){
+  text('rankStatus','昵称限 1～12 个汉字、字母、数字、下划线或短横线');driver.focus();return
+ }
+ let token;
+ try{token=playerToken()}catch{text('rankStatus','请允许浏览器保存玩家标识后再提交。');return}
+ loadRank({token,nickname,points,hits,seconds:max(1,ceil(elapsed)),counts})
+};
+$('homeRank').onclick=$('raceRank').onclick=$('endRank').onclick=openRank;
+$('refreshRank').onclick=()=>loadRank();
+$('closeRank').onclick=()=>rankDialog.close();
+rankDialog.onclose=()=>{
+ rankRequest?.abort();rankRequest=null;
+ if(location.hash==='#scores')history.replaceState(null,'',location.pathname+location.search);
+ clearInput();engines()
+};
+if(location.hash==='#scores')openRank();
+addEventListener('hashchange',()=>{if(location.hash==='#scores')openRank()});
 </script>
 </body></html>
