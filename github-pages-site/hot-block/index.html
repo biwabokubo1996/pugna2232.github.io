@@ -619,7 +619,7 @@ const cities=[
 ];
 let city=cities[0];
 try{city=cities.find(c=>c.id===localStorage.getItem('hotblock.city'))||city}catch{}
-const lots=[],roads=[],junctions=[],walkNodes=new Map(),walkPaths=[];
+const lots=[],roads=[],junctions=[],walkNodes=new Map(),walkPaths=[],crosswalks=[];
 const closest=(values,x)=>values.reduce((a,b)=>abs(x-a)<=abs(x-b)?a:b);
 const streetX=x=>closest(city.x,x),streetZ=z=>closest(city.z,z);
 function streetName(x,z,vert){
@@ -634,10 +634,10 @@ function walkPoint(x,z){
 function linkWalk(a,b,cross){
  const path={a,b,cross,len:hypot(a.x-b.x,a.z-b.z)};
  a.links.push(path);b.links.push(path);
- if(!cross)walkPaths.push(path)
+ (cross?crosswalks:walkPaths).push(path)
 }
 function planStreets(){
- lots.length=roads.length=junctions.length=walkPaths.length=0;walkNodes.clear();
+ lots.length=roads.length=junctions.length=walkPaths.length=crosswalks.length=0;walkNodes.clear();
  const {x:X,z:Z}=city;
  for(let i=0;i<6;i++)for(let j=0;j<6;j++){
   const p=city.parcels.find(([u,v,w,d])=>i>=u&&i<u+w&&j>=v&&j<v+d);
@@ -1018,24 +1018,66 @@ function spawnPerson(p,initial=false){
 }
 function placeWalker(p,path,x,z){
  Object.assign(p,{path,x,z,lane:rand(-.79,.79),target:Math.random()<.5?path.a:path.b,phase:rand(0,6),walk:rand(.68,1.46),
-  fly:0,panic:0,delay:0,calm:0,visible:false,yaw:0,waiting:0});
+  fly:0,panic:0,delay:0,calm:0,visible:false,yaw:0,waiting:0,planned:null,cooldown:0});
  p.yaw=atan2(p.target.x-p.x,p.target.z-p.z)
 }
+let nextWalkCheck=0;
+const maxCrossers=8;
 function populateStart(){
  const near=walkPaths.filter(e=>abs(e.a.x)===11.75&&e.a.x===e.b.x&&e.a.z===11.75);
  for(let i=0;i<min(near.length,2);i++)for(let j=0;j<5;j++){
   const path=near[i];
   placeWalker(pedestrians[i*5+j],path,path.a.x,mix(path.a.z,path.b.z,.1+j*.17))
  }
+ // Start mid-cycle on the two stripes flanking the first intersection.
+ nextWalkCheck=.6;
+ let id=10;
+ const first=crosswalks.filter(e=>e.a.z===e.b.z&&e.a.x<car.x&&e.b.x>car.x&&e.a.z<car.z)
+  .sort((a,b)=>b.a.z-a.a.z).slice(0,2);
+ first.forEach((path,i)=>{
+  for(const x of (i===0?[-7.2,-3.4,5.7]:[-8.1,6.8])){
+   const p=pedestrians[id++],dir=Math.sign(-x);
+   placeWalker(p,path,x,path.a.z);
+   p.target=dir>0?path.b:path.a;p.yaw=dir*PI/2;p.lane=dir*.74;p.z+=p.lane*.55
+  }
+ })
+}
+function planCrossings(dt){
+ nextWalkCheck-=dt;if(nextWalkCheck>0)return;
+ nextWalkCheck=.55;
+ const s=sin(car.a),c=cos(car.a);
+ const busy=pedestrians.filter(p=>!p.fly&&(p.path.cross||p.planned));
+ if(busy.length>=maxCrossers)return;
+ const stripeAhead=e=>{
+  const dx=(e.a.x+e.b.x)*.5-car.x,dz=(e.a.z+e.b.z)*.5-car.z;
+  const along=dx*s-dz*c,side=abs(dx*c+dz*s);
+  return along>17&&along<93&&side<15&&abs((e.b.x-e.a.x)*c+(e.b.z-e.a.z)*s)>16?along:Infinity
+ };
+ const ahead=crosswalks.filter(e=>Number.isFinite(stripeAhead(e))).sort((a,b)=>stripeAhead(a)-stripeAhead(b));
+ for(const e of ahead){
+  if(busy.some(p=>p.path===e||p.planned===e))continue;
+  // Prefer walkers already heading for the curb. A nearby walker may turn to join.
+  let best=null,corner=null,distance=13;
+  for(const p of pedestrians){
+   if(!p.visible||p.fly||p.panic>0||p.path.cross||p.planned||p.cooldown>0)continue;
+   for(const end of [e.a,e.b]){
+    if(p.path.a!==end&&p.path.b!==end)continue;
+    const d=hypot(p.x-end.x,p.z-end.z)+(p.target===end?0:5);
+    if(d<distance){best=p;corner=end;distance=d}
+   }
+  }
+  if(best){best.target=corner;best.planned=e;break}
+ }
 }
 function followWalk(p,dt){
+ if(p.cooldown>0)p.cooldown-=dt;
  const scared=p.panic>0;
  if(scared){
   p.panic-=dt;p.delay-=dt;
   if(p.delay>0){p.yaw=atan2(car.x-p.x,car.z-p.z);return}
   if(p.panic<=0)p.calm=1.38
  }
- if(p.waiting>0&&!scared){p.waiting-=dt;return}
+ if(p.waiting>0&&!scared){p.waiting=max(0,p.waiting-dt);return}
  const dx=p.target.x-p.x,dz=p.target.z-p.z,d=hypot(dx,dz);
  const speed=scared?p.pace:p.path.cross?p.walk+1:p.walk;
  p.phase+=dt*speed*(scared?2.85:5);
@@ -1051,13 +1093,16 @@ function followWalk(p,dt){
   if(abs(p.x-p.target.x)+abs(p.z-p.target.z)>.025)return
  }
  const corner=p.target;p.x=corner.x;p.z=corner.z;
+ if(p.path.cross)p.cooldown=9;
  const normal=corner.links.filter(e=>!e.cross&&e!==p.path);
  let next=normal[floor(Math.random()*normal.length)]||corner.links.find(e=>!e.cross);
- if(!scared&&!p.path.cross&&Math.random()<.15&&pedestrians.filter(q=>!q.fly&&q.path?.cross).length<8){
+ if(!scared&&p.planned&&corner.links.includes(p.planned)){
+  next=p.planned;p.waiting=rand(.25,.75)
+ }else if(!scared&&!p.path.cross&&Math.random()<.15&&pedestrians.filter(q=>!q.fly&&(q.path.cross||q.planned)).length<maxCrossers-3){
   const cross=corner.links.filter(e=>e.cross);
   if(cross.length){next=cross[floor(Math.random()*cross.length)];p.waiting=rand(.3,1.5)}
  }
- p.path=next||p.path;p.target=p.path.a===corner?p.path.b:p.path.a
+ p.planned=null;p.path=next||p.path;p.target=p.path.a===corner?p.path.b:p.path.a
 }
 const sparks=[],particle=new T.BoxGeometry(.13,.13,.13);
 function stars(x,y,z,n,c){
@@ -1077,6 +1122,7 @@ function updateStars(dt){
 }
 function scatter(p,dx,dz,shock){
  if(p.fly||p.panic>0||p.calm>0)return;
+ p.planned=null;
  const c=cos(car.a),s=sin(car.a);
  const lateral=dx*c+dz*s,side=abs(lateral)>.2?Math.sign(lateral):p.id%2?1:-1;
  const bias=shock?2:7;
@@ -1126,12 +1172,13 @@ function tumble(p,dt){
 }
 function updatePeople(dt,live){
  const c=cos(car.a),s=sin(car.a),speed=abs(car.v);
+ if(live)planCrossings(dt);
  for(const p of pedestrians){
   const dx=p.x-car.x,dz=p.z-car.z,d2=dx*dx+dz*dz;
   if(live&&!p.fly&&d2>117*117){spawnPerson(p);continue}
   p.visible=d2<94*94;
   if(p.fly){tumble(p,dt);continue}
-  if(!p.visible)continue;
+  if(!p.visible){if(p.path.cross||p.planned)followWalk(p,dt);continue}
   const side=dx*c+dz*s,along=(dx*s-dz*c)*Math.sign(car.v);
   if(live&&speed>1.3&&abs(side)<(car.armor?2.07:1.34)&&abs(along)<(car.armor?3.21:2.42)){
    launch(p,side);continue
