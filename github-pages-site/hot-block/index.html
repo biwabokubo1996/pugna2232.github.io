@@ -219,12 +219,12 @@ html[lang="ja"] h1{font-size:min(5.1vw,11vh)}
 #cityZone{font-weight:600;color:#e4e7ee}
 #changeCity{border-left:1px solid #fff4;padding-left:.85em}
 #changeCity:after{content:" ❯"}
-#cityDialog{width:min(740px,94vw);max-height:93dvh;background:linear-gradient(155deg,#242d49,#10152c);border:0;border-top:4px solid #ffdc3c;border-radius:14px;color:white;padding:clamp(12px,3vh,25px);overflow:auto}
+#cityDialog{width:min(910px,95vw);max-height:93dvh;background:linear-gradient(155deg,#242d49,#10152c);border:0;border-top:4px solid #ffdc3c;border-radius:14px;color:white;padding:clamp(12px,3vh,25px);overflow:auto}
 #cityDialog::backdrop{background:#080d23bf}
 #cityDialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:2vh}
 #cityTitle{font-size:clamp(20px,4vh,30px);margin:0}
 #cityClose{height:36px;width:36px;font-size:24px}
-#cityList{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+#cityList{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .mapChoice{position:relative;display:grid;justify-items:start;align-content:start;gap:4px;padding:9px;background:#141a31;border:2px solid #ffffff24;text-align:left}
 .mapChoice[aria-pressed=true],.mapChoice:hover,.mapChoice:focus-visible{border-color:#ffdb37;outline:0}
 .mapChoice[aria-pressed=true]:after{content:'✓';background:#ffdb37;position:absolute;top:5px;right:5px;width:23px;height:23px;text-align:center;line-height:23px;color:#12162b;border-radius:50%}
@@ -237,7 +237,11 @@ html[lang="ja"] h1{font-size:min(5.1vw,11vh)}
  #cityPick{font-size:clamp(11px,3.2vw,16px);margin:1vh auto 0;gap:.55em}
  .copy p{margin-bottom:1.2vh}
  #cityList{grid-template-columns:repeat(2,1fr)}
- #cityDialog{width:min(92vw,62vh)}
+ #cityDialog{width:min(92vw,57vh)}
+ .mapChoice:last-child:nth-child(odd){grid-column:1/-1;grid-template-columns:32% auto;align-items:center;align-content:center;column-gap:14px}
+ .mapChoice:last-child:nth-child(odd) canvas{grid-row:span 2}
+ .mapChoice:last-child:nth-child(odd) strong{align-self:end}
+ .mapChoice:last-child:nth-child(odd) small{align-self:start}
 }
 @media(max-height:390px){#cityPick{margin-bottom:2.6vh;padding-block:5px}}
 @media(max-width:360px){#cityZone{display:none}}
@@ -550,6 +554,7 @@ function buildCity(){
   }
   bake(scene)
  }
+ if(city.id==='qd')shibeiStreet();
  if(city.id==='bj')paifang(0,24,'前　门　街');
  if(city.id==='hz')paifang(0,24,'湖　滨　路');
  if(city.id==='sz'){
@@ -615,10 +620,17 @@ const cities=[
  x:[-192,-120,-56,0,57,113,192],z:[-192,-140,-86,0,66,122,192],
  parcels:[[1,1,2,2,'lake'],[0,2,1,2,'lake'],[1,3,2,2,'pagoda'],[2,5,1,1,'garden'],[4,1,1,1,'park']],
  road:['杨公堤','苏堤','孤山路','湖滨路','延安路','中山路','建国路','体育场路','凤起路','北山街','白堤','解放路','南山路','河坊街'],
- signs:['西 湖 龙 井','江 南 茶 楼','杭 帮 菜','湖 畔 丝 绸']}
+ signs:['西 湖 龙 井','江 南 茶 楼','杭 帮 菜','湖 畔 丝 绸']},
+ {id:'qd',plate:'鲁',name:['青岛','Qingdao','青島'],area:['市北区 · 台东','Shibei · Taidong','市北区・台東'],theme:'#ff8173',
+ x:[-192,-119,-68,0,76,131,192],z:[-192,-140,-64,0,73,126,192],
+ parcels:[[0,0,2,2,'harbor'],[0,2,1,1,'harbor'],[2,0,1,2,'yards'],[2,3,1,1,'brewery'],[3,3,1,1,'taidong'],[1,4,1,1,'liyuan'],[3,5,2,1,'hill'],[4,1,1,2,'park']],
+ road:['小港一路','新疆路','辽宁路','登州路','威海路','延安三路','山东路','鞍山路','内蒙古路','长春路','台东一路','延安路','四方路','禹城路'],
+ signs:['辣 炒 蛤 蜊','鲅 鱼 水 饺','台 东 夜 市','海 鲜 排 档','老 青 岛 锅 贴','里 院 咖 啡']}
 ];
 let city=cities[0];
 try{city=cities.find(c=>c.id===localStorage.getItem('hotblock.city'))||city}catch{}
+const requestedCity=cities.find(c=>c.id===new URLSearchParams(location.search).get('city'));
+if(requestedCity)city=requestedCity;
 const lots=[],roads=[],junctions=[],walkNodes=new Map(),walkPaths=[],crosswalks=[];
 const closest=(values,x)=>values.reduce((a,b)=>abs(x-a)<=abs(x-b)?a:b);
 const streetX=x=>closest(city.x,x),streetZ=z=>closest(city.z,z);
@@ -684,7 +696,7 @@ function drawPlan(g,preview=false){
  g.fillStyle='#414a60';g.fillRect(-edge,-edge,edge*2,edge*2);
  for(const o of lots){
   const water=['lake','river','pagoda'].includes(o.type);
-  g.fillStyle=water||['park','garden','civic','pearl'].includes(o.type)?'#387d68':'#242d46';
+  g.fillStyle=water||['park','garden','civic','pearl','hill'].includes(o.type)?'#387d68':'#242d46';
   g.fillRect(o.l+9,o.t+9,o.r-o.l-18,o.b-o.t-18);
   if(water){
    g.fillStyle='#269abd';g.beginPath();
@@ -693,6 +705,11 @@ function drawPlan(g,preview=false){
     g.lineTo(waterfront(o,s,t),o.z+t*(o.d+15)/o.d)
    }
    g.closePath();g.fill()
+  }
+  if(o.type==='harbor'){
+   g.fillStyle='#2493b7';g.fillRect(o.l+9,o.t+9,o.r-o.l-18,o.b-o.t-18);
+   g.fillStyle='#beac90';
+   for(let z=o.t+23;z<o.b-16;z+=31)g.fillRect(o.x-o.w*.51,z,o.w*1.51,11)
   }
   if(preview&&o.type==='city'){
    g.fillStyle='#37425b';
@@ -705,10 +722,164 @@ function drawPlan(g,preview=false){
  if(preview){g.strokeStyle='#ffde50';g.lineWidth=9;g.beginPath();g.moveTo(0,48);g.lineTo(0,-192);g.stroke();
   g.beginPath();g.moveTo(0,24);g.lineTo(-15,62);g.lineTo(0,56);g.lineTo(15,62);g.closePath();
   g.fillStyle='#ffeb5a';g.strokeStyle='#0c1f33';g.stroke();g.fill();
-  for(const o of lots)if(['pearl','pagoda','civic','garden','spire'].includes(o.type)){
+  for(const o of lots)if(['pearl','pagoda','civic','garden','spire','brewery','taidong','liyuan'].includes(o.type)){
    g.fillStyle=city.theme;g.beginPath();g.arc(o.x,o.z,9,0,2*PI);g.fill()
   }
  }
+}
+
+// Shibei. Clay roof ridges and shopfronts around a central light well.
+function tiledRoof(x,y,z,w,d,h){
+ const roof='#bf4328',eave='#7d3026',end=w>d?w-d:0,axis=d>w?d-w:0;
+ const l=[x-end,y+h,z-axis],r=[x+end,y+h,z+axis];
+ const A=[x-w,y,z-d],B=[x+w,y,z-d],C=[x+w,y,z+d],D=[x-w,y,z+d];
+ quad(roof,A,B,d>w?l:r,l);quad('#de5532',C,D,d>w?r:l,r);
+ quad('#cb4621',B,C,r,d>w?l:r);quad('#b0321c',D,A,l,d>w?r:l);
+ box(eave,x,y-.08,z,2*w,.24,2*d);
+ box('#ee8256',x,y+h,z,end*2+.22,.18,axis*2+.22)
+}
+function courtyard(o){
+ const {x,z,w,d,type}=o;
+ const old=type==='liyuan',h=old?8.8:8.3+(o.i*3+o.j*2)%4*2.7;
+ const plaster=old?'#bd6246':pick(['#f3ce9a','#e9a776','#f6e3bd','#c27a5e']);
+ const band=old?'#693238':'#e3cfb8';
+ const depth=min(7.7,w*.64,d*.64);
+ for(const s of [-1,1]){
+  box(plaster,x,h/2,z+s*(d-depth/2),w*2,h,depth);
+  tiledRoof(x,h,z+s*(d-depth/2),w+.36,depth*.5+.32,2.5);
+  box(plaster,x+s*(w-depth/2),h/2,z,depth,h,2*(d-depth));
+  tiledRoof(x+s*(w-depth/2),h,z,depth*.5+.36,d-depth+.8,2.48);
+  box('#b74925',x+w*.53*s,h+1.73,z-d+2,1.22,4,1.22)
+ }
+ for(let k=0;k<4;k++){
+  const a=k*PI/2,S=sin(a),C=cos(a),r=k%2?w:d,len=k%2?d:w;
+  const face=(col,u,y,off,W,H,D)=>box(col,x+S*(r+off)+C*u,y,z+C*(r+off)-S*u,W,H,D,a);
+  face(band,0,3.78,.08,2*len+.12,.32,.24);
+  face('#75554c',0,.48,.04,2*len,.9,.12);
+  const n=floor(len/2.1);
+  for(let i=0;i<n;i++){
+   const u=(i-(n-1)/2)*(len*2-1)/n;
+   for(let j=5.72;j<h-.73;j+=3.34){
+    face('#ffe7bf',u,j,.08,1.92,2.49,.15);
+    face('#2b5368',u,j,.18,1.57,2.14,.1);
+    face('#e8c9a6',u,j,.25,.11,2.19,.08);
+    face('#f5d3ae',u,j-.98,.26,2.18,.21,.39)
+   }
+   face('#25424d',u,1.39,.11,3.05,2.51,.18)
+  }
+  const shade=pick(['#1e655a','#a62f28','#213d69']);
+  face(shade,0,2.77,.47,len*1.72,.16,.95);
+  signboard(old?'大 鲍 岛 里 院':pick(city.signs),shade,'#fff0c5',x+S*(r+.3),3.25,z+C*(r+.3),min(12,len*1.55),1.27,a)
+ }
+}
+function beerWorks({x,z,w,d}){
+ const brick='#a74028',trim='#ffdfac';
+ box(brick,x,5,z,w*2,10,d*2);
+ tiledRoof(x,10,z,w+.4,d+.32,4.6);
+ for(let i=-4;i<=4;i++){
+  const Z=z+i*4.45;
+  box('#743829',x+w,5,Z,.66,10,.52);
+  for(const y of [2.4,6.9]){
+   box(trim,x+w+.06,y,Z+1.9,.23,3.48,2.57);
+   box('#204555',x+w+.21,y,Z+1.9,.15,3.19,2.26);
+   box(trim,x+w+.32,y,Z+1.9,.09,3.2,.13);
+   box(trim,x+w+.34,y+.29,Z+1.9,.08,.12,2.24)
+  }
+ }
+ for(const y of [4.4,9.5])box(trim,x,y,z,2*w+.85,.31,2*d+.85);
+ const tx=x+w-4;
+ box('#b2492c',tx,7.4,z,8.9,14.8,8.2);
+ tiledRoof(tx,14.8,z,4.99,4.71,4.54);
+ signboard('1 9 0 3','#7b281c',trim,x+w+.56,12.65,z,5.4,1.72,PI/2);
+ signboard('青 岛 啤 酒 博 物 馆','#105040',trim,x+w+.71,5.92,z,12.42,1.89,PI/2);
+ box('#502d23',x+w+.52,2.25,z,.27,4.5,4.66);
+ for(const s of [-1,1]){
+  const X=x-8,Z=z+s*10.5;
+  cyl('#873a29',X,14,Z,1.54,28,1.54);
+  for(const y of [18,24.5,27.9])cyl(trim,X,y,Z,1.69,.41,1.69);
+  for(let j=-2;j<=2;j++){
+   box(trim,x+5*j,5,z+s*d,2.95,6.45,.29);
+   box('#355064',x+5*j,5,z+s*(d+.17),2.48,6,.22)
+  }
+  signboard('登 州 路  56 号','#125440',trim,x,9,z+s*(d+.46),10,1.68,s>0?0:PI)
+ }
+}
+function dockyard({x,z,w,d}){
+ box('#218da9',x,.11,z,w*2,.13,d*2);
+ for(let i=0;i<65;i++)box('#76d8da',x+rand(-w+3,w-3),.19,z+rand(-d,d),rand(1,5),.02,.09);
+ for(let t=-d+8;t<d-3;t+=31){
+  const Z=z+t;
+  box('#928983',x+w*.24,.54,Z,w*1.52,1,10);
+  for(let i=0;i<floor(w/7);i++)box(pick(['#cf4525','#285077','#038e96']),x+w-4-i*6.7,2.32,Z+2.7,6.4,2.6,2.53);
+  const X=x-w*.22;
+  for(const a of [-1,1])box('#e08328',X+a*3,7.5,Z-2,1,13.5,1.85,0,a*.175);
+  box('#12465e',X,14.5,Z-2,8,2.66,3);
+  box('#f6a52b',X-5,18,Z-2,21,.92,1.6,0,-.38);
+  box('#313c50',X-14.59,16,Z-2,.13,11,.13);
+  box('#eb9f2b',X-14.59,10.37,Z-2,.63,.92,.63)
+ }
+ for(const a of [-1,1]){
+  box('#bfbfbc',x+a*w,.54,z,.35,1.11,d*2);
+  box('#bfbfbc',x,.54,z+a*d,w*2,1.11,.35)
+ }
+}
+function qingdaoParcel(o){
+ const {x,z,w,d,type}=o;
+ if(type==='brewery')return beerWorks(o);
+ if(type==='harbor')return dockyard(o);
+ if(type==='hill'){
+  box('#4d8549',x,.32,z,w*2,.65,d*2);
+  for(let j=-3;j<=3;j++)shape(foliage,j%2?'#548353':'#73a953',x+j*11,-.5,z,17,21-abs(j)*3,16);
+  cyl('#dde6e5',x,31,z,1.52,35,1.52);
+  cyl('#244a68',x,44,z,4.35,3.6,4.35);
+  cyl('#f4f4e3',x,46,z,4.76,.78,4.76);
+  cyl('#ce4739',x,56,z,.52,21,.52);
+  return
+ }
+ if(type==='taidong'){
+  box('#f8d397',x,6,z,w*2,12,d*2);
+  for(let i=-3;i<=3;i++){
+   const Z=z+i*5.7;
+   box(['#e54a34','#da8743','#31888d','#155076'][(i+3)&3],x-w,7.64,Z,.46,8.5,5.67);
+   for(let y=5;y<=10;y+=2.6)box('#173852',x-w-.27,y,Z,.16,1.4,4.16);
+   box('#274450',x-w,1.58,Z,.39,3.12,5.13);
+   signboard(pick(city.signs),'#882e20','#ffedbd',x-w-.36,3.44,Z,5.48,1.02,-PI/2)
+  }
+  signboard('台 东 步 行 街','#123c63','#fff5ca',x-w-.52,8.1,z,13.75,2.75,-PI/2);
+  for(const s of [-1,1]){
+   for(let j=0;j<3;j++)box('#315362',x,2.1+j*3.8,z+d*s,w*2-.8,2.16,.34);
+   signboard('台 东 商 圈','#ba3729','#ffe9c2',x,6.2,z+s*(d+.3),14,2.9,s>0?0:PI)
+  }
+  return
+ }
+ if(type==='yards'){
+  box('#b25e37',x,3,z,2*w,6,2*d);
+  for(let n=-1;n<=1;n++)tiledRoof(x+n*w*.667,6,z,w*.34,d,2.6);
+  return
+ }
+ if(o.i>=4&&o.j<3)return glassTower(x,z,w*2,d*2,18+16*rnd());
+ courtyard(o)
+}
+function shibeiStreet(){
+ // Hang the gateway above the vehicle and pedestrian paths.
+ for(const s of [-1,1]){
+  const X=14*s;
+  addStatic(X,18,.46,.5,'街牌');
+  cyl('#175449',X,4.36,18,.42,8.72,.42);
+  for(const y of [.78,6.4,8.54])cyl('#ffcb64',X,y,18,.53,.25,.53);
+  signboard('登 州 路 啤 酒 街','#0a5144','#fff1b7',2.45,7.79,18+s*.54,12.56,2.23,s>0?0:PI);
+  for(let k=0;k<3;k++)for(const side of [-1,1]){
+   const x=2.45+side*(7.36+1.57*k);
+   ball('#ffc34b',x,7.92,18+s*.44,.23)
+  }
+ }
+ box('#104c44',0,7.79,18,28,1.31,.8);
+ for(const y of [6.63,8.96])box('#ffc34b',2.45,y,18,12.81,.16,1.12);
+ for(let j=0;j<3;j++)for(let i=-9;i<9;i++){
+  const y=10.3+abs(i+.5)*.18;
+  tri(['#ec4430','#fff1cb','#0b9d98'][(i+j+9)%3],[i*1.5,y,-20-j*9],[(i+1)*1.5,y,-20-j*9],[(i+.5)*1.5,y-1.08,-20-j*9])
+ }
+ bake(scene)
 }
 
 function grove(x,z,h,summer=false){
@@ -828,8 +999,9 @@ function buildParcel(o){
  const {x,z,w,d,i,j,type}=o;
  box('#ead9bf',x,.04,z,w*2+10,.09,d*2+10);
  box('#c6bcae',x,.086,z,w*2+9.28,.077,d*2+9.28);
- blocks.push({x,z,w,d,label:type==='city'||type==='bund'||type==='spire'?'建筑':'景区护栏'});
- if(type!=='city')landmark(o);
+ blocks.push({x,z,w,d,label:type==='city'||type==='bund'||['spire','brewery','taidong','liyuan','yards'].includes(type)?'建筑':'景区护栏'});
+ if(city.id==='qd'&&type!=='park')qingdaoParcel(o);
+ else if(type!=='city')landmark(o);
  else for(const a of [-1,1])for(const b of [-1,1]){
   const X=x+a*w*.5,Z=z+b*d*.5;
   const high=city.id==='sz'||city.id==='sh'&&i>=4;
@@ -842,8 +1014,9 @@ function buildParcel(o){
   }
  }
  for(const a of [-1,1]){
-  if(city.id==='sz'){
-   const X=x+a*(w+1);addStatic(X,z,.22,.22,'行道树');grove(X,z,6,true)
+  if(city.id==='sz'||city.id==='qd'){
+   const X=x+a*(w+1),Z=['brewery','taidong'].includes(type)?z+d*.67:z;
+   addStatic(X,Z,.22,.22,'行道树');grove(X,Z,6,true)
   }else palm(x+a*(w+1),z,5.4+rnd()*2);
   lamp(x,z+a*(d+1),0,a*1.15);
   if(w>18)palm(x+a*(w-4),z+a*(d+1),5+rnd()*2)
@@ -1995,7 +2168,7 @@ function drive(dt){
 }
 function updateCamera(dt){
  const menu=mode==='menu',portrait=innerWidth<innerHeight;
- const a=menu?(city.id==='sh'?.65:city.id==='sz'?.43:-.675)+.076*sin(time*.45):facing;
+ const a=menu?(city.id==='sh'?.65:city.id==='sz'?.43:city.id==='qd'?-.46:-.675)+.076*sin(time*.45):facing;
  const dist=menu?(portrait?10.4:7.35):(car.armor?(portrait?14:12.5):portrait?10.85:8.8)+car.rev*.28+car.thrust*.41;
  const x=car.x,z=car.z;
  const side=menu?(portrait?0:-1.97):0;
@@ -2170,6 +2343,20 @@ IAI GRAND PRIX  /  日落湾|IAI GRAND PRIX  /  Sunset Bay|IAI GRAND PRIX  /  �
 解放路|Jiefang Rd|解放路
 南山路|Nanshan Rd|南山路
 河坊街|Hefang St|河坊街
+街牌|Street sign|街路標識
+小港一路|Xiaogang 1st Rd|小港一路
+新疆路|Xinjiang Rd|新疆路
+辽宁路|Liaoning Rd|遼寧路
+登州路|Dengzhou Rd|登州路
+威海路|Weihai Rd|威海路
+延安三路|Yanan 3rd Rd|延安三路
+山东路|Shandong Rd|山東路
+鞍山路|Anshan Rd|鞍山路
+内蒙古路|Neimenggu Rd|内モンゴル路
+长春路|Changchun Rd|長春路
+台东一路|Taidong 1st Rd|台東一路
+四方路|Sifang Rd|四方路
+禹城路|Yucheng Rd|禹城路
 景区护栏|Promenade fence|遊歩道の柵
 桥柱|Bridge pier|橋脚
 行道树|Tree|街路樹
@@ -2255,7 +2442,15 @@ function setupCities(){
   btn.style.setProperty('--accent',c.theme);
   const g=btn.firstChild.getContext('2d');
   g.translate(122,122);g.scale(244/408,244/408);drawPlan(g,true);
-  btn.onclick=()=>{chooser.close();switchCity(c)};
+  btn.onclick=()=>{
+   chooser.close();
+   if(requestedCity){
+    const u=new URL(location.href);u.searchParams.delete('city');
+    try{history.replaceState(null,'',u)}catch{}
+   }
+   if(c===city){try{localStorage.setItem('hotblock.city',c.id)}catch{}}
+   else switchCity(c)
+  };
   $('cityList').append(btn);cityButtons.push([c,btn])
  }
  city=selected;
