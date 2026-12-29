@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover,user-scalable=no"><title>狂飙街区 · HOT BLOCK</title><style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;touch-action:none}
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover,user-scalable=no"><title>中式居合斩大赛 · IAI GRAND PRIX</title><style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;touch-action:none}
 [hidden]{display:none!important}
 #wind{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 body{margin:0;overflow:hidden;background:#16182a;color:white;font-family:"Microsoft YaHei",sans-serif;font-weight:800}
@@ -10,6 +10,7 @@ body{margin:0;overflow:hidden;background:#16182a;color:white;font-family:"Micros
 .tag{font-size:clamp(11px,1.1vw,19px);letter-spacing:.2em;display:flex;align-items:center;gap:14px;color:#fff5dc}
 .tag i,.en b{display:inline-block;transform:skewX(-25deg);height:.88em;width:3.1em;background:repeating-linear-gradient(90deg,#ff592a 0 21%,transparent 21% 31%)}
 h1,h2{font-size:min(8.4vw,16vh);margin:.17em 0 0 -.06em;font-weight:1000;line-height:1.17;letter-spacing:.005em;transform:skew(-12deg);text-shadow:0 .06em 0 #282442,0 .085em 0 #101025;white-space:nowrap;-webkit-text-stroke:.006em}
+h1{font-size:min(5.68vw,11.8vh);margin-top:.28em;margin-bottom:.09em}
 h1 span,.box b,#best strong{color:#ffe14e}
 .en{display:flex;align-items:center;gap:.67em;font:1000 italic min(2.6vw,5vh) Arial,sans-serif;letter-spacing:.25em;color:#fff}
 .en b{height:.34em;width:3.8em;background:repeating-linear-gradient(90deg,#ffe14e 0 8%,transparent 8% 13%)}
@@ -91,7 +92,7 @@ h2{font-size:clamp(30px,6vh,52px);margin-bottom:18px}
 @media(orientation:portrait){
  #home{background:linear-gradient(#13142ceb,#14163491 36%,transparent 60%,#15142bdb 80%)}
  .copy{left:7%;top:10%;height:87%;width:86%;transform:none}
- h1{font-size:17.6vw}.en{font-size:6.1vw}
+ h1{font-size:11.6vw}.en{font-size:4.75vw}
  .copy p{font-size:3.55vw;line-height:1.65;margin-top:1.5vh}
  .copy .actions{position:absolute;bottom:10%;width:100%;justify-content:center}
  #best{position:absolute;bottom:2%;text-align:center;width:100%}.place{display:none}
@@ -146,10 +147,10 @@ h2{font-size:clamp(30px,6vh,52px);margin-bottom:18px}
 <div id="home">
  <div class="copy">
   <div class="tag"><i></i> 3D　/　城市追逐</div>
-  <h1>狂飙<span>街区</span></h1>
-  <div class="en">HOT BLOCK <b></b></div>
+  <h1>中式<span>居合斩</span>大赛</h1>
+  <div class="en">IAI GRAND PRIX <b></b></div>
   <p>撞飞行人，连击加分。甩开追兵，别撞上路障！</p>
-  <div class="actions"><button class="main" id="go">开始狂飙　❯❯</button><button id="guide">玩法说明</button></div>
+  <div class="actions"><button class="main" id="go">开始比赛　❯❯</button><button id="guide">玩法说明</button></div>
   <div id="best">最佳成绩　<strong id="bestValue">0</strong></div>
  </div>
  <div class="place"><b>01</b> /　日落湾　·　自由驾驶</div>
@@ -169,7 +170,7 @@ h2{font-size:clamp(30px,6vh,52px);margin-bottom:18px}
 </div>
 <div class="buttons"><button id="sound" aria-label="静音"><svg width="23" height="23" viewBox="0 0 24 24"><path fill="currentColor" d="M2 8h4l6-5v18l-6-5H2Z"/><path id="wave" d="M15 8q4 4 0 8M18 4q8 8 0 16" stroke="currentColor" fill="none" stroke-width="2"/></svg></button><button id="pause" aria-label="暂停" hidden>Ⅱ</button></div>
 <div id="shade" hidden><div class="box">
- <div class="tag" id="tag">HOT BLOCK</div>
+ <div class="tag" id="tag">IAI GRAND PRIX</div>
  <h2 id="heading"></h2>
  <div id="tutorial">
  <p>在日落湾自由驾驶。每撞飞一名行人得 <b>100 分</b>，2.5 秒内连击，每次再多 25 分，单次最高 200 分。</p>
@@ -1511,8 +1512,8 @@ function change(m){
  $('hud').hidden=home||help;$('pause').hidden=m!=='play';$('sound').hidden=help||paused||loss;
  $('tutorial').hidden=!help;$('result').hidden=help;
  text('heading',help?'玩法说明':paused?'暂停驾驶':reason);
- text('tag',help?'HOT BLOCK  /  日落湾':paused?'PAUSE':'追逐结束　/　BUSTED');
- text('again',help?'开始狂飙':paused?'继续驾驶':'再来一局');text('bestValue',record);
+ text('tag',help?'IAI GRAND PRIX  /  日落湾':paused?'PAUSE':'追逐结束　/　BUSTED');
+ text('again',help?'开始比赛':paused?'继续驾驶':'再来一局');text('bestValue',record);
  if(!home&&!help){
   $('result').innerHTML='<strong>'+points+'</strong> 分<p>撞飞 '+hits+' 人　 ·　 通缉 '+heat+' 星　 ·　 最高 '+max(record,points)+' 分</p>';hud()
  }
