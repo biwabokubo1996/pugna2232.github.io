@@ -696,7 +696,7 @@ function paintRoad({a,b,vert,len}){
   for(let t=15;t<len-14;t+=7)mark(s*4.87,t,.17,3,'#fff2e6')
  }
  for(const t of [11.75,len-11.75])for(let n=-8;n<=8;n++)mark(n*1.08,t,.53,2.95,'#f6efe4');
- for(const s of [-1,1])mark((vert?1:-1)*s*4.85,s>0?14.55:len-14.55,8.95,.37,'#fff9e8');
+ for(const s of [-1,1])if((s>0?a:b).signal)mark((vert?1:-1)*s*4.85,s>0?14.55:len-14.55,8.95,.37,'#fff9e8');
  if(!vert&&city.id==='sh'&&a.x===0&&abs(a.z)<150){
   for(const s of [-1,1]){
    const z=a.z+14.33*s;lift=ground(0,a.z);
@@ -892,7 +892,7 @@ function planStreets(){
  const inside=(x,z)=>lots.some(o=>x>o.l&&x<o.r&&z>o.t&&z<o.b);
  const node=(x,z)=>{
   let n=junctions.find(a=>a.x===x&&a.z===z);
-  if(!n){n={x,z,id:junctions.length};junctions.push(n)}
+  if(!n){n={x,z,id:junctions.length,arms:[]};junctions.push(n)}
   return n
  };
  const inset=11.75;
@@ -915,9 +915,11 @@ function planStreets(){
    e.node=k?b:a;e.vert=vert;
    const block=abs(i+(vert?0:k)-3)+abs(j+(vert?k:0)-3);
    e.offset=(33-2*block+(vert?0:16))%32;
-   stripes.push(e)
+   stripes.push(e);e.node.arms.push(e)
   }
  }
+ // Only major through streets get signals, spaced two blocks apart.
+ for(const n of junctions)n.signal=n.arms.length>=3&&X.indexOf(n.x)%2===1&&Z.indexOf(n.z)%2===1;
  // Continue straight along the unbroken curb on the back of a T junction.
  for(const n of walkNodes.values())for(const [dx,dz] of [[2*inset,0],[0,2*inset]]){
   const m=walkNodes.get((n.x+dx)+','+(n.z+dz));
@@ -1105,16 +1107,16 @@ function shibeiStreet(){
  for(const s of [-1,1]){
   const X=14*s;
   addStatic(X,18,.46,.5,'街牌');
-  cyl('#175449',X,4.36,18,.42,8.72,.42);
-  for(const y of [.78,6.4,8.54])cyl('#ffcb64',X,y,18,.53,.25,.53);
-  signboard('登 州 路 啤 酒 街','#0a5144','#fff1b7',2.45,7.79,18+s*.54,12.56,2.23,s>0?0:PI);
+  cyl('#175449',X,6.36,18,.42,12.72,.42);
+  for(const y of [.78,10.4,12.54])cyl('#ffcb64',X,y,18,.53,.25,.53);
+  signboard('登 州 路 啤 酒 街','#0a5144','#fff1b7',2.45,11.79,18+s*.54,12.56,2.23,s>0?0:PI);
   for(let k=0;k<3;k++)for(const side of [-1,1]){
    const x=2.45+side*(7.36+1.57*k);
-   ball('#ffc34b',x,7.92,18+s*.44,.23)
+    ball('#ffc34b',x,11.92,18+s*.44,.23)
   }
  }
- box('#104c44',0,7.79,18,28,1.31,.8);
- for(const y of [6.63,8.96])box('#ffc34b',2.45,y,18,12.81,.16,1.12);
+ box('#104c44',0,11.79,18,28,1.31,.8);
+ for(const y of [10.63,12.96])box('#ffc34b',2.45,y,18,12.81,.16,1.12);
  for(let j=0;j<3;j++)for(let i=-9;i<9;i++){
   const y=10.3+abs(i+.5)*.18;
   tri(['#ec4430','#fff1cb','#0b9d98'][(i+j+9)%3],[i*1.5,y,-20-j*9],[(i+1)*1.5,y,-20-j*9],[(i+.5)*1.5,y-1.08,-20-j*9])
@@ -1504,7 +1506,7 @@ function planCrossings(dt){
   }else if(spare){
    const from=lead?lead.target:(Math.random()<.5?e.a:e.b),to=from===e.a?e.b:e.a;
    if(hypot(from.x-car.x,from.z-car.z)<9)continue;
-   const f=along>=94?min(.82,(phaseAt(e)-.45)*.1):0;
+   const f=along>=94?(e.node.signal?min(.82,(phaseAt(e)-.45)*.1):rand(.18,.48)):0;
    placeWalker(spare,e,mix(from.x,to.x,f),mix(from.z,to.z,f));
    spare.target=to;spare.yaw=atan2(to.x-from.x,to.z-from.z);
    spare.lane=from===e.a?.72:-.72;
@@ -1537,7 +1539,10 @@ function followWalk(p,dt){
   if(abs(p.x-p.target.x)+abs(p.z-p.target.z)>.025)return
  }
  const corner=p.target;p.x=corner.x;p.z=corner.z;
- if(p.path.cross)p.cooldown=9;
+ if(p.path.cross){
+  p.cooldown=9;
+  if(!p.path.node.signal)p.path.nextWalk=elapsed+rand(3,5)
+ }
  const normal=corner.links.filter(e=>!e.cross&&e!==p.path);
  let next=normal[floor(Math.random()*normal.length)]||corner.links.find(e=>!e.cross);
  if(!scared&&p.planned&&corner.links.includes(p.planned)&&walkOpen(p.planned)){
@@ -2567,6 +2572,20 @@ function patrol(dt,oldX=car.x,oldZ=car.z,oldA=car.a){
   if(open)p.way=null;
   else if(!p.way||hypot(p.way.x-p.x,p.way.z-p.z)<4)p.way=nextCorner(p);
   let tx=p.way?p.way.x:car.x,tz=p.way?p.way.z:car.z;
+  // With fewer stops, queues can form directly behind a parked player.
+  // Approach between the two traffic streams until the last vehicle is clear.
+  if(open&&!p.military&&d>6&&abs(car.v)<3){
+   const vert=abs(car.z-p.z)>abs(car.x-p.x),axis=vert?streetX(car.x):streetZ(car.z);
+   const side=vert?p.x:p.z,target=vert?car.x:car.z;
+   if(abs(side-axis)<8&&abs(target-axis)<8&&traffic.some(q=>{
+    if(!q.active||q.turn)return false;
+    const ahead=vert?(q.z-p.z)*Math.sign(car.z-p.z):(q.x-p.x)*Math.sign(car.x-p.x);
+    return ahead>=-1&&ahead<d&&abs((vert?q.x:q.z)-axis)<4
+   })){
+    if(vert){tx=axis;tz=p.z+Math.sign(car.z-p.z)*min(9,abs(car.z-p.z))}
+    else{tz=axis;tx=p.x+Math.sign(car.x-p.x)*min(9,abs(car.x-p.x))}
+   }
+  }
   const desired=atan2(tx-p.x,p.z-tz),delta=wrap(desired-p.a);
   let a=p.a+clamp(delta,-dt*2.85,dt*2.85);
   p.stun=max(0,p.stun-dt);
@@ -3057,59 +3076,74 @@ function makeDayun(){
  return root
 }
 
-let signalClock=0,signalColors;
-const lamps=[],bulbs=['#ff253e','#ffcb26','#21ff94'],dimBulbs=['#542634','#4d4029','#17463e'];
+let signalClock=0;
+const lamps=[],hangingSignals=[],bulbs=['#ff253e','#ffcb26','#21ff94'],dimBulbs=['#542634','#4d4029','#17463e'];
 // Both approaches on one axis share a phase. The last two seconds are all-red.
-function phaseAt(e){return (signalClock+e.offset)%32}
-function lightAt(t){return t<16||t>=30?0:t<28?2:1}
+function phaseAt(e){return e.node.signal?(signalClock+e.offset)%32:-1}
+function lightAt(t){return t<0?-1:t<16||t>=30?0:t<28?2:1}
 function walkOpen(e,distant=false){
  const t=phaseAt(e);
- if(t<.45||t>(distant?12:5.65))return false;
+ if(e.node.signal?(t<.45||t>(distant?12:5.65)):elapsed<e.nextWalk)return false;
  // Let vehicles already committed to the junction clear this arm first.
  return !traffic.some(p=>p.active&&(p.turn?.next.exitStripe===e||p.reserved?.exitStripe===e||
   !p.turn&&(p.lane.exitStripe===e&&p.d<16||p.lane.stopStripe===e&&p.reserved)))
 }
 function buildSignals(){
- lamps.length=0;
- for(const {a,b,len,stripes} of roads)for(const e of stripes){
-  const n=e.node,other=n===a?b:a,dx=(other.x-n.x)/len,dz=(other.z-n.z)/len;
-  const yaw=atan2(dx,dz);
-  const x=n.x+dx*9.5+dz*10.3,z=n.z+dz*9.5-dx*10.3;
-  const u=x-dz*6.8,v=z+dx*6.8;
+ lamps.length=hangingSignals.length=0;
+ for(const n of junctions){
+  if(!n.signal)continue;
+  const {x,z}=n,y=6.15;
   lift=ground(x,z);
-  roadside(x,z,'信号灯',()=>{
-   cyl('#536676',x,3.09,z,.115,6.18,.115);
-   cyl('#283743',x,.52,z,.205,1.04,.205);
-   box('#61788b',x-dz*3.6,6.05,z+dx*3.6,7.45,.16,.17,yaw);
-   box('#19212c',u,5.56,v,3.6,1.36,.46,yaw);
-   box('#445260',u,6.23,v,3.72,.11,.72,yaw);
-   const lamp={e,state:-1,faces:[]};
+  // One suspended housing per junction. No posts, foundations or roadside colliders.
+  const unit={x,z};
+  hangingSignals.push(unit);
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+   const reach=22,rise=2.4;
+   box('#303947',x+sx*reach/2,y+1.45+rise/2,z+sz*reach/2,.065,.065,hypot(reach,reach,rise),
+    atan2(sx,sz),0,-atan2(rise,reach*sqrt(2)))
+  }
+  cyl('#354353',x,y+1.14,z,.14,.86,.14);
+  box('#19212c',x,y,z,3.66,1.36,3.66);
+  box('#445260',x,y+.7,z,3.95,.14,3.95);
+  box('#0b1521',x,y-.68,z,3.75,.09,3.75);
+  for(const e of n.arms){
+   const dx=e.vert?0:Math.sign(e.a.x-x),dz=e.vert?Math.sign(e.a.z-z):0;
+   const yaw=atan2(dx,dz),u=x+dx*1.83,v=z+dz*1.83;
+   const lamp={e,unit,state:-1,faces:[]};
    for(let j=0;j<3;j++){
     const cx=u+(j-1)*dz*1.13,cz=v-(j-1)*dx*1.13;
-    cyl('#090f18',cx+dx*.24,5.56,cz+dz*.24,.52,.14,.52,yaw,0,PI/2);
+    cyl('#090f18',cx+dx*.065,y,cz+dz*.065,.52,.14,.52,yaw,0,PI/2);
     const start=C.length/3;
-    cyl('#ffffff',cx+dx*.33,5.56,cz+dz*.33,.424,.06,.424,yaw,0,PI/2);
+    cyl('#ffffff',cx+dx*.16,y,cz+dz*.16,.424,.06,.424,yaw,0,PI/2);
     lamp.faces.push([start,C.length/3])
    }
    lamps.push(lamp)
-  })
+  }
+  unit.mesh=bake(scene,flat)
  }
  lift=0;
- signalColors=bake(scene,flat).geometry.attributes.color;
  refreshLights()
 }
+function showSignals(){
+ // The elevated chase camera can otherwise pass through the housing behind a truck.
+ for(const {mesh,x,z} of hangingSignals){
+  const dx=x-car.x,dz=z-car.z,cx=camera.position.x-car.x,cz=camera.position.z-car.z;
+  const t=clamp((dx*cx+dz*cz)/max(1,cx*cx+cz*cz),0,1);
+  mesh.visible=t===0||hypot(dx-t*cx,dz-t*cz)>3
+ }
+}
 function refreshLights(){
- let dirty=false;
  for(const lamp of lamps){
   const state=lightAt(phaseAt(lamp.e));
   if(lamp.state===state)continue;
-  lamp.state=state;dirty=true;
+  lamp.state=state;
+  const signalColors=lamp.unit.mesh.geometry.attributes.color;
   lamp.faces.forEach(([start,end],j)=>{
    paint.set((state===j?bulbs:dimBulbs)[j]);
    for(let k=start;k<end;k++)signalColors.setXYZ(k,paint.r,paint.g,paint.b)
   })
+  signalColors.needsUpdate=true
  }
- if(dirty)signalColors.needsUpdate=true
 }
 
 // Wrong-way riders squeeze between the oncoming cars and the outer scooter stream.
@@ -3195,13 +3229,13 @@ function unseat(p){
 }
 
 // Both directions of each open street get a lane. Junctions own the short turn arcs.
-const traffic=[],lanes=[],laneOffset=2.65,turnRadius=10;
+const traffic=[],trafficOrder=[],lanes=[],laneOffset=2.65,turnRadius=10;
 function lanePoint(l,d,offset=laneOffset){
  return {x:l.from.x+l.dx*d-l.dz*offset,z:l.from.z+l.dz*d+l.dx*offset}
 }
 function placeTraffic(p,l,d){
  l.users.add(p);
- Object.assign(p,lanePoint(l,d,p.offset),{lane:l,d,a:atan2(l.dx,-l.dz),reserved:null,turn:null,delay:0,active:true,speed:p.cruise});
+ Object.assign(p,lanePoint(l,d,p.offset),{lane:l,d,a:atan2(l.dx,-l.dz),reserved:null,turn:null,waitTime:0,delay:0,active:true,speed:p.cruise});
  if(p.scooter){
   p.model.getObjectByName('rider').visible=true;
   p.rider.fly=0;p.rider.visible=false
@@ -3211,6 +3245,7 @@ function placeTraffic(p,l,d){
 }
 function resetTraffic(){
  signalClock=0;refreshLights();
+ for(const e of crosswalks)e.nextWalk=0;
  lanes.length=0;
  for(const n of junctions){n.exits=[];n.busy=null}
  for(const {a,b,len,stripes} of roads)for(const [from,to] of [[a,b],[b,a]]){
@@ -3226,6 +3261,7 @@ function resetTraffic(){
   }
   addScooters()
  }
+ trafficOrder.length=0;trafficOrder.push(...traffic);
  // Leave the player's lane open. The car across the junction brakes for the first red.
  const first=lanes.find(l=>l.from.x===0&&l.from.z===0&&l.dz===1);
  const approach=lanes.find(l=>l.to.x===0&&l.to.z===0&&l.dz===1);
@@ -3270,7 +3306,7 @@ function reserveTurn(p){
  if(!options.length)return false;
  const opening=p.id===1&&elapsed<5&&l.dx===1&&n.x===0&&n.z===0;
  const next=((opening||p.wrongWay)&&options.find(e=>e.dx===l.dx&&e.dz===l.dz))||options[floor(Math.random()*options.length)];
- p.reserved=next;n.busy=p;return true
+ p.reserved=next;n.busy=p;p.waitTime=0;return true
 }
 function startTurn(p){
  const l=p.lane,next=p.reserved;
@@ -3287,15 +3323,16 @@ function steerTraffic(p,dt){
   for(const q of l.users)if(q!==p&&q.active&&q.offset===p.offset&&q.d>p.d)
    speed=min(speed,max(0,(q.d-p.d-(p.scooter?3.8:7))*1.4));
   const gap=l.len-17-p.d;
+  if(!p.reserved&&gap<.15)p.waitTime+=dt;
   const phase=phaseAt(l.stopStripe);
   // Some riders slow, then take a gap on red. They still yield to occupied crossings.
   const risk=p.runsRed&&phase>1.5&&phase<13.5;
   if(risk&&!p.reserved&&gap<9)speed=min(speed,3.6);
-  if(!p.reserved&&((lightAt(phase)!==2&&!risk)||l.to.busy||
+  if(!p.reserved&&((l.to.signal&&lightAt(phase)!==2&&!risk)||l.to.busy||
      gap<12&&pedestrians.some(w=>!w.fly&&w.path===l.stopStripe))){
    stop=max(0,gap);speed=min(speed,sqrt(12*stop))
   }
-  if(left<13)speed=min(speed,8);
+  if(left<13)speed=min(speed,l.to.signal?8:6.8);
  }
  const s=sin(p.a),c=cos(p.a);
  function yieldTo(o,clearance,halfWidth){
@@ -3318,7 +3355,7 @@ function steerTraffic(p,dt){
   p.a=atan2(u*(r.x-r.a.x)+t*(r.b.x-r.x),u*(r.a.z-r.z)+t*(r.z-r.b.z));
   if(t>=1){
    l.users.delete(p);r.next.users.add(p);
-   l.to.busy=null;p.lane=r.next;p.turn=null;p.d=turnRadius
+   p.lane=r.next;p.turn=null;p.d=turnRadius
   }
  }else{
   p.d+=step;p.x+=l.dx*step;p.z+=l.dz*step
@@ -3328,7 +3365,11 @@ function driveTraffic(dt){
  const before=floor(signalClock);
  signalClock=(signalClock+dt)%32;
  if(floor(signalClock)!==before)refreshLights();
- for(const p of traffic){
+ // Release the junction at the start of the tick so the longest-waiting
+ // eligible vehicle gets the first chance, regardless of its position in the array.
+ for(const n of junctions)if(n.busy&&n.busy.lane.to!==n)n.busy=null;
+ trafficOrder.sort((a,b)=>b.waitTime-a.waitTime);
+ for(const p of trafficOrder){
   if(!p.active){if((p.delay-=dt)<=0)restartTraffic(p);continue}
   steerTraffic(p,dt);
   const dx=car.x-p.x,dz=car.z-p.z,dist=dx*dx+dz*dz;
@@ -3744,6 +3785,7 @@ function drawWind(){
  wind.restore()
 }
 function drawView(){
+ showSignals();
  clearSightline();drawPeople();drawWind();
  const show=!car.plaza&&heat>0&&(mode==='play'||mode==='crash'||mode==='lost'||mode==='pause');
  if(show&&mirrorTick++%2===0){
