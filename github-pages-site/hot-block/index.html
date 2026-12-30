@@ -336,7 +336,7 @@ html[lang="ja"] h1{font-size:min(5.1vw,11vh)}
  <p class="desk">W / S 加速与刹车，按住 S 倒车。A / D 转向，也可用方向键。空格漂移，Shift 氮气，P 暂停。</p>
  <p class="mobile">左侧转向，右侧油门、刹车、漂移和氮气。长按刹车可倒车，建议横屏使用双指操作。</p>
  <p>单局 1500 分解锁大运重卡，3500 分解锁坦克。按 F 或点「开炮」清除前方车辆，每发装填 2.4 秒。</p>
- <p>电瓶车靠右行驶。碰到骑手不会结束比赛，骑手计入本局人数。</p>
+ <p>留意逆行和闯红灯的电瓶车。碰到骑手不会结束比赛，骑手计入本局人数。</p>
  <p><b>小地图</b>　黄点是行人，橙色光圈标出密集人群，红点是障碍，青点是行驶车辆，蓝点是警车。N 指向北方。</p>
  <p id="bridgeGuide"><b>隐藏地图</b>　累计撞飞 100 人后北岸大桥通往天安门，跨局保留。沿小地图金色菱形指示过桥，驶入金圈换车。</p></div>
  <div id="result"></div>
@@ -2864,7 +2864,7 @@ IAI GRAND PRIX  /  日落湾|IAI GRAND PRIX  /  Sunset Bay|IAI GRAND PRIX  /  �
 行道树|Tree|街路樹
 路灯|Streetlight|街灯
 信号灯|Traffic light|信号機
-电瓶车靠右行驶。碰到骑手不会结束比赛，骑手计入本局人数。|Electric scooters keep right. Hitting a rider adds to the hit count without ending the run.|電動スクーターは右側を走ります。乗り手にぶつかってもレースは続き、人数に加算されます。
+留意逆行和闯红灯的电瓶车。碰到骑手不会结束比赛，骑手计入本局人数。|Watch for scooters riding against traffic or running red lights. Hitting a rider adds to your hit count without ending the run.|逆走や信号無視をする電動スクーターに注意。乗り手にぶつかってもレースは続き、人数に加算されます。
 停靠车辆|Parked car|駐車車両
 行驶车辆|Moving car|走行車両
 牌坊|Archway|牌坊
@@ -3112,8 +3112,8 @@ function refreshLights(){
  if(dirty)signalColors.needsUpdate=true
 }
 
-// Electric mopeds use the outer lane, outside the car stream but inside the parking bays.
-const scooterCount=20,scooterOffset=5.82,scooterPeople=[];
+// Wrong-way riders squeeze between the oncoming cars and the outer scooter stream.
+const scooterCount=72,scooterOffset=5.82,scooterPeople=[];
 function makeScooter(i){
  const model=new T.Group(),body=['#ffb51f','#29b8c0','#cf3548','#eff4ed','#4781f3'][i];
  const jacket=['#ffbc1c','#ff6640','#55b9df','#ae5ed3','#3689ec'][i];
@@ -3181,7 +3181,9 @@ function addScooters(){
   const {model:proto,jacket,pants,skin,helmet}=models[i%5],model=proto.clone();
   const rider={id:200+i,scooter:true,style:0,size:1,phase:0,fly:0,shirt:jacket,pants,skin,hair:helmet};
   scooterPeople.push(rider);
-  traffic.push({model,rider,scooter:true,id:traffic.length,cruise:5.2+i%7*.46,w:.46,depth:1.01,offset:scooterOffset});
+  const wrongWay=i%9===3,runsRed=i%6===4;
+  traffic.push({model,rider,scooter:true,id:traffic.length,wrongWay,runsRed,
+   cruise:5.2+i%7*.46-(wrongWay?.65:0),w:.46,depth:1.01,offset:wrongWay?-4.58:scooterOffset});
   scene.add(model)
  }
 }
@@ -3198,6 +3200,7 @@ function lanePoint(l,d,offset=laneOffset){
  return {x:l.from.x+l.dx*d-l.dz*offset,z:l.from.z+l.dz*d+l.dx*offset}
 }
 function placeTraffic(p,l,d){
+ l.users.add(p);
  Object.assign(p,lanePoint(l,d,p.offset),{lane:l,d,a:atan2(l.dx,-l.dz),reserved:null,turn:null,delay:0,active:true,speed:p.cruise});
  if(p.scooter){
   p.model.getObjectByName('rider').visible=true;
@@ -3211,7 +3214,7 @@ function resetTraffic(){
  lanes.length=0;
  for(const n of junctions){n.exits=[];n.busy=null}
  for(const {a,b,len,stripes} of roads)for(const [from,to] of [[a,b],[b,a]]){
-  const l={from,to,len,dx:(to.x-from.x)/len,dz:(to.z-from.z)/len,
+  const l={from,to,len,dx:(to.x-from.x)/len,dz:(to.z-from.z)/len,users:new Set(),
    stopStripe:stripes[to===a?0:1],exitStripe:stripes[from===a?0:1]};
   lanes.push(l);from.exits.push(l)
  }
@@ -3234,11 +3237,13 @@ function resetTraffic(){
   if(p.scooter&&p.id===42){placeTraffic(p,outbound,outbound.len-33);continue}
   if(p.scooter&&p.id===43){placeTraffic(p,first,19);continue}
   if(p.scooter&&p.id===44){placeTraffic(p,approach,approach.len-24);continue}
+  if(p.scooter&&p.id===45){placeTraffic(p,first,17.3);continue}
   const l=p.id===0?first:p.id===1?cross:p.id===2?approach:pool.splice((p.id*47+13)%pool.length,1)[0];
   placeTraffic(p,l,p.id===0?19:p.id===1?l.len-17:p.id===2?l.len-29:17+(l.len-34)*((p.id*17)%41)/41)
  }
 }
 function removeTraffic(p,fling){
+ p.lane.users.delete(p);
  if(p.lane.to.busy===p)p.lane.to.busy=null;
  p.active=false;p.delay=5;
  if(fling)flingCar(p.model,true,p.scooter);
@@ -3254,14 +3259,17 @@ function restartTraffic(p){
   placeTraffic(p,l,d);return
  }
 }
+function exitClear(e,p){
+ for(const q of e.users)if(q.active&&q.d<(p.offset===q.offset?24:16))return false;
+ return !pedestrians.some(w=>!w.fly&&w.path===e.exitStripe)
+}
 function reserveTurn(p){
  const l=p.lane,n=l.to;
  if(n.busy)return false;
- const options=n.exits.filter(e=>e.to!==l.from&&!traffic.some(q=>q.active&&q.lane===e&&q.d<(p.offset===q.offset?24:16))&&
-  !pedestrians.some(w=>!w.fly&&w.path===e.exitStripe));
+ const options=n.exits.filter(e=>e.to!==l.from&&exitClear(e,p));
  if(!options.length)return false;
  const opening=p.id===1&&elapsed<5&&l.dx===1&&n.x===0&&n.z===0;
- const next=(opening&&options.find(e=>e.dx===1))||options[floor(Math.random()*options.length)];
+ const next=((opening||p.wrongWay)&&options.find(e=>e.dx===l.dx&&e.dz===l.dz))||options[floor(Math.random()*options.length)];
  p.reserved=next;n.busy=p;return true
 }
 function startTurn(p){
@@ -3276,22 +3284,26 @@ function steerTraffic(p,dt){
  const l=p.lane,left=l.len-turnRadius-p.d;
  let speed=p.cruise,stop=Infinity;
  if(!p.turn){
-  for(const q of traffic)if(q!==p&&q.active&&q.lane===l&&q.offset===p.offset&&q.d>p.d)
+  for(const q of l.users)if(q!==p&&q.active&&q.offset===p.offset&&q.d>p.d)
    speed=min(speed,max(0,(q.d-p.d-(p.scooter?3.8:7))*1.4));
   const gap=l.len-17-p.d;
-  if(!p.reserved&&(lightAt(phaseAt(l.stopStripe))!==2||l.to.busy||
+  const phase=phaseAt(l.stopStripe);
+  // Some riders slow, then take a gap on red. They still yield to occupied crossings.
+  const risk=p.runsRed&&phase>1.5&&phase<13.5;
+  if(risk&&!p.reserved&&gap<9)speed=min(speed,3.6);
+  if(!p.reserved&&((lightAt(phase)!==2&&!risk)||l.to.busy||
      gap<12&&pedestrians.some(w=>!w.fly&&w.path===l.stopStripe))){
    stop=max(0,gap);speed=min(speed,sqrt(12*stop))
   }
   if(left<13)speed=min(speed,8);
  }
  const s=sin(p.a),c=cos(p.a);
- function yieldTo(o,clearance){
+ function yieldTo(o,clearance,halfWidth){
   const x=o.x-p.x,z=o.z-p.z,d=x*s-z*c;
-  if(d>0&&d<24&&abs(x*c+z*s)<2.7)speed=min(speed,max(0,(d-clearance)*1.4))
+  if(d>0&&d<24&&abs(x*c+z*s)<(p.scooter?halfWidth+p.w+.3:2.7))speed=min(speed,max(0,(d-clearance)*1.4))
  }
- if(abs(car.v)<3)yieldTo(car,car.truck?9:7);
- for(const q of police)yieldTo(q,6);
+ if(abs(car.v)<3)yieldTo(car,car.truck?9:7,car.armor?1.8:car.truck?1.32:1.015);
+ for(const q of police)yieldTo(q,6,q.w);
  p.speed=clamp(speed,max(0,p.speed-16*dt),p.speed+3.7*dt);
  let step=min(stop,p.speed*dt);
  if(step===stop)p.speed=0;
@@ -3304,7 +3316,10 @@ function steerTraffic(p,dt){
   p.x=u*u*r.a.x+2*t*u*r.x+t*t*r.b.x;
   p.z=u*u*r.a.z+2*t*u*r.z+t*t*r.b.z;
   p.a=atan2(u*(r.x-r.a.x)+t*(r.b.x-r.x),u*(r.a.z-r.z)+t*(r.z-r.b.z));
-  if(t>=1){l.to.busy=null;p.lane=r.next;p.turn=null;p.d=turnRadius}
+  if(t>=1){
+   l.users.delete(p);r.next.users.add(p);
+   l.to.busy=null;p.lane=r.next;p.turn=null;p.d=turnRadius
+  }
  }else{
   p.d+=step;p.x+=l.dx*step;p.z+=l.dz*step
  }
