@@ -336,6 +336,7 @@ html[lang="ja"] h1{font-size:min(5.1vw,11vh)}
  <p class="desk">W / S 加速与刹车，按住 S 倒车。A / D 转向，也可用方向键。空格漂移，Shift 氮气，P 暂停。</p>
  <p class="mobile">左侧转向，右侧油门、刹车、漂移和氮气。长按刹车可倒车，建议横屏使用双指操作。</p>
  <p>单局 1500 分解锁大运重卡，3500 分解锁坦克。按 F 或点「开炮」清除前方车辆，每发装填 2.4 秒。</p>
+ <p>电瓶车靠右行驶。碰到骑手不会结束比赛，骑手计入本局人数。</p>
  <p><b>小地图</b>　黄点是行人，橙色光圈标出密集人群，红点是障碍，青点是行驶车辆，蓝点是警车。N 指向北方。</p>
  <p id="bridgeGuide"><b>隐藏地图</b>　累计撞飞 100 人后北岸大桥通往天安门，跨局保留。沿小地图金色菱形指示过桥，驶入金圈换车。</p></div>
  <div id="result"></div>
@@ -1419,6 +1420,7 @@ function drawPeople(){
  const sets=[figures,distant,footprint,tires,bikeFrame];
  for(const o of sets)o.count=0;
  for(const p of pedestrians)if(p.visible)figure(p);
+ for(const p of scooterPeople)if(p.fly)figure(p);
  if(car.plaza)for(const p of students)if(p.visible)figure(p);
  for(const o of sets){o.instanceMatrix.needsUpdate=true;if(o.instanceColor)o.instanceColor.needsUpdate=true}
 }
@@ -1602,7 +1604,11 @@ function throwPerson(p,vx,vz,vy,turns,yaw,source){
 function blastPeople(x,z){
  if(mode!=='play')return;
  const radius=8,y=ground(x,z);
- for(const p of car.plaza?students:pedestrians){
+ const targets=car.plaza?students:pedestrians.slice();
+ if(!car.plaza)for(const q of traffic){
+  if(q.active&&q.scooter&&hypot(q.x-x,q.z-z,ground(q.x,q.z)-y)<radius)targets.push(unseat(q))
+ }
+ for(const p of targets){
   if(!p.visible||p.fly)continue;
   const dx=p.x-x,dz=p.z-z,d=hypot(dx,dz,ground(p.x,p.z)-y);
   if(d>=radius){
@@ -1630,9 +1636,14 @@ function tumble(p,dt){
   if(!p.bounces){p.vy=-p.vy*.32;p.bounces=1;p.life=p.fly+.83;stars(p.x,.14,p.z,4,0xd8baa3)}
   else p.vy=0
  }
- if(p.fly>p.life)p.bike?restRider(p):spawnPerson(p)
+ if(p.fly>p.life){
+  if(p.scooter){p.fly=0;p.visible=false}
+  else if(p.bike)restRider(p);
+  else spawnPerson(p)
+ }
 }
 function updatePeople(dt,live){
+ for(const p of scooterPeople)if(p.fly)tumble(p,dt);
  const c=cos(car.a),s=sin(car.a),speed=abs(car.v);
  if(live)planCrossings(dt);
  for(const p of pedestrians){
@@ -2376,14 +2387,14 @@ function moveProps(dt,restore=false){
 }
 // Wrecks are visual only. Keep parked meshes so restarting restores the same street.
 const wrecks=[];
-function flingCar(model,parked){
+function flingCar(model,parked,scooter=false){
  const pos=model.position,s=sin(car.a),c=cos(car.a);
  const dx=pos.x-car.x,dz=pos.z-car.z,side=dx*c+dz*s;
  const sign=abs(side)>.15?Math.sign(side):(Math.random()<.5?-1:1);
  const lateral=sign*rand(6,9),forward=car.v*.53+clamp(dx*s-dz*c,-3,3);
  const shadowMesh=model.children.find(m=>m.material===shade);
  if(shadowMesh)shadowMesh.visible=false;
- wrecks.push({model,parked,shadowMesh,origin:pos.clone(),rotation:model.quaternion.clone(),
+ wrecks.push({model,parked,scooter,shadowMesh,origin:pos.clone(),rotation:model.quaternion.clone(),
   x:pos.x,y:pos.y+.73,z:pos.z,vx:forward*s+lateral*c,vz:-forward*c+lateral*s,
   vy:8+min(4,abs(car.v)*.14),spin:-sign*rand(4.7,6.6),age:0,bounces:0});
  shake=max(shake,.16);rumble=max(rumble,.32);
@@ -2406,12 +2417,15 @@ function moveWrecks(dt){
   if(wallFraction(w.x,w.z,0,dz,1.3)<1)w.vz*=-.48;else w.z+=dz;
   w.vy-=19*dt;w.y+=w.vy*dt;
   m.rotateZ(w.spin*dt);m.rotateX(1.8*dt);m.rotateY(w.spin*.24*dt);
-  const floorY=ground(w.x,w.z)+1;
+  const floorY=ground(w.x,w.z)+(w.scooter?.46:1);
   if(w.y<floorY&&w.vy<0){
    w.y=floorY;
    w.bounces++
   }
-  if(w.bounces||w.age>2){explodeCar(w.x,w.z);retireWreck(i);continue}
+  if(w.bounces||w.age>2){
+   if(w.scooter)stars(w.x,.35,w.z,7,0xffb720);else explodeCar(w.x,w.z);
+   retireWreck(i);continue
+  }
 
   m.position.set(0,-.73*m.scale.y,0).applyQuaternion(m.quaternion);
   m.position.x+=w.x;m.position.y+=w.y;m.position.z+=w.z
@@ -2559,7 +2573,7 @@ function patrol(dt,oldX=car.x,oldZ=car.z,oldA=car.a){
   p.speed=p.stun?0:mix(p.speed,(p.military?21+min(4,d*.05):19+heat*2+d*.055)*clamp(1-abs(delta)*.68,.15,1),dt*2.4);
   const speed=p.speed*dt*(1-.42*grade(p.x,p.z,a));
   let x=p.x+sin(a)*speed,z=p.z-cos(a)*speed;
-  const blocked=()=>collision(x,z,a,p.w,p.depth)||traffic.some(q=>q.active&&abs(q.x-x)<7&&abs(q.z-z)<7&&carContact(x,z,a,p.w,p.depth,q.x,q.z,q.a))||police.some(q=>q!==p&&carContact(x,z,a,p.w,p.depth,q.x,q.z,q.a,q.w,q.depth));
+  const blocked=()=>collision(x,z,a,p.w,p.depth)||traffic.some(q=>q.active&&abs(q.x-x)<7&&abs(q.z-z)<7&&carContact(x,z,a,p.w,p.depth,q.x,q.z,q.a,q.w,q.depth))||police.some(q=>q!==p&&carContact(x,z,a,p.w,p.depth,q.x,q.z,q.a,q.w,q.depth));
   if(blocked()){
    p.stuck+=dt;p.speed*=.8;x=p.x;z=p.z;a+=dt*(i%2?-3.4:3.4);
    if(blocked())a=p.a
@@ -2850,6 +2864,7 @@ IAI GRAND PRIX  /  日落湾|IAI GRAND PRIX  /  Sunset Bay|IAI GRAND PRIX  /  �
 行道树|Tree|街路樹
 路灯|Streetlight|街灯
 信号灯|Traffic light|信号機
+电瓶车靠右行驶。碰到骑手不会结束比赛，骑手计入本局人数。|Electric scooters keep right. Hitting a rider adds to the hit count without ending the run.|電動スクーターは右側を走ります。乗り手にぶつかってもレースは続き、人数に加算されます。
 停靠车辆|Parked car|駐車車両
 行驶车辆|Moving car|走行車両
 牌坊|Archway|牌坊
@@ -3097,13 +3112,97 @@ function refreshLights(){
  if(dirty)signalColors.needsUpdate=true
 }
 
+// Electric mopeds use the outer lane, outside the car stream but inside the parking bays.
+const scooterCount=20,scooterOffset=5.82,scooterPeople=[];
+function makeScooter(i){
+ const model=new T.Group(),body=['#ffb51f','#29b8c0','#cf3548','#eff4ed','#4781f3'][i];
+ const jacket=['#ffbc1c','#ff6640','#55b9df','#ae5ed3','#3689ec'][i];
+ const helmet=i===0||i===4?jacket:'#fff3da',cargo=i===0||i===4;
+ const ball=new T.SphereGeometry(1,9,7).toNonIndexed();
+ function oval(col,x,y,z,w,h,d,a=0){shape(ball,col,x,y,z,w,h,d,0,0,a)}
+ function link(col,x,y,z,X,Y,Z,r){
+  const a=atan2(X-x,Z-z),b=atan2(hypot(X-x,Z-z),Y-y);
+  cyl(col,(x+X)/2,(y+Y)/2,(z+Z)/2,r,hypot(X-x,Y-y,Z-z),r,a,0,b)
+ }
+ const dark='#202638',steel='#b8c4d8',skin='#ffd29f',pants='#27364c';
+ shadow(model,0,0,1.85,3.3);
+ for(const z of [-.65,.65]){
+  cyl('#151625',0,.256,z,.292,.145,.292,0,PI/2);
+  cyl(steel,0,.256,z,.202,.153,.202,0,PI/2);
+  cyl(dark,0,.256,z,.147,.16,.147,0,PI/2);
+  cyl(steel,0,.256,z,.061,.177,.061,0,PI/2)
+ }
+ box(dark,0,.265,-.01,.5,.125,.96);
+ oval(body,0,.514,.405,.302,.253,.516);
+ oval(dark,0,.745,.31,.28,.112,.469);
+ oval(body,0,.556,-.646,.198,.083,.31);
+ oval(body,0,.656,-.45,.32,.443,.129,.22);
+ link(steel,0,.282,-.65,0,1.082,-.39,.058);
+ link(dark,-.47,1.058,-.406,.47,1.058,-.406,.035);
+ oval(body,0,1.06,-.472,.246,.164,.145);
+ oval('#fff6b0',0,1.07,-.591,.141,.106,.041);
+ oval('#ff283c',0,.596,.86,.182,.068,.061);
+ box('#f6e7a0',0,.438,.901,.25,.128,.03);
+ for(const s of [-1,1]){
+  link(dark,.28*s,1.08,-.4,.437*s,1.34,-.44,.014);
+  oval('#344562',s*.44,1.341,-.44,.083,.057,.03);
+  link(steel,.11*s,.258,.65,.11*s,.392,.25,.029);
+  link(steel,.11*s,.258,-.65,.11*s,.69,-.49,.032)
+ }
+ if(cargo){
+  box(dark,0,.779,.717,.709,.076,.616);
+  box(jacket,0,1.047,.717,.7,.494,.57);
+  box(dark,0,1.235,.717,.717,.039,.592);
+  box('#fff8cb',0,1.054,1.006,.496,.062,.012);
+  box('#fff8cb',0,.961,1.006,.278,.043,.012)
+ }
+ bake(model);
+ // Separate rider mesh so the vehicle and rider can fall independently.
+ oval(jacket,0,1.132,.042,.291,.374,.208,-.168);
+ oval(pants,0,.865,.082,.243,.127,.19);
+ oval(skin,0,1.575,-.043,.183,.22,.184);
+ oval(helmet,0,1.682,-.018,.238,.21,.227);
+ oval(dark,0,1.607,-.155,.216,.082,.115);
+ box('#fdf8db',0,1.686,.202,.218,.038,.018);
+ for(const s of [-1,1]){
+  link(pants,.148*s,.88,.094,.203*s,.705,-.249,.11);
+  link(pants,.203*s,.71,-.249,.195*s,.413,-.17,.091);
+  oval('#fff1de',.193*s,.394,-.241,.104,.071,.166);
+  link(jacket,.22*s,1.31,.032,.333*s,1.046,-.106,.096);
+  link(jacket,.333*s,1.046,-.106,.34*s,1.05,-.367,.076);
+  oval(dark,.34*s,1.05,-.408,.072,.07,.077)
+ }
+ bake(model).name='rider';ball.dispose();
+ return {model,jacket,pants,skin,helmet}
+}
+function addScooters(){
+ const models=Array.from({length:5},(_,i)=>makeScooter(i));
+ for(let i=0;i<scooterCount;i++){
+  const {model:proto,jacket,pants,skin,helmet}=models[i%5],model=proto.clone();
+  const rider={id:200+i,scooter:true,style:0,size:1,phase:0,fly:0,shirt:jacket,pants,skin,hair:helmet};
+  scooterPeople.push(rider);
+  traffic.push({model,rider,scooter:true,id:traffic.length,cruise:5.2+i%7*.46,w:.46,depth:1.01,offset:scooterOffset});
+  scene.add(model)
+ }
+}
+function unseat(p){
+ Object.assign(p.rider,{x:p.x,z:p.z,visible:true,fly:0});
+ p.model.getObjectByName('rider').visible=false;
+ removeTraffic(p,true);
+ return p.rider
+}
+
 // Both directions of each open street get a lane. Junctions own the short turn arcs.
 const traffic=[],lanes=[],laneOffset=2.65,turnRadius=10;
-function lanePoint(l,d){
- return {x:l.from.x+l.dx*d-l.dz*laneOffset,z:l.from.z+l.dz*d+l.dx*laneOffset}
+function lanePoint(l,d,offset=laneOffset){
+ return {x:l.from.x+l.dx*d-l.dz*offset,z:l.from.z+l.dz*d+l.dx*offset}
 }
 function placeTraffic(p,l,d){
- Object.assign(p,lanePoint(l,d),{lane:l,d,a:atan2(l.dx,-l.dz),reserved:null,turn:null,delay:0,active:true,speed:p.cruise});
+ Object.assign(p,lanePoint(l,d,p.offset),{lane:l,d,a:atan2(l.dx,-l.dz),reserved:null,turn:null,delay:0,active:true,speed:p.cruise});
+ if(p.scooter){
+  p.model.getObjectByName('rider').visible=true;
+  p.rider.fly=0;p.rider.visible=false
+ }
  seatVehicle(p.model,p.x,p.z,p.a);
  p.model.visible=true
 }
@@ -3120,16 +3219,21 @@ function resetTraffic(){
   const originals=Array.from({length:6},()=>makeCar('park'));
   for(let i=0;i<42;i++){
    const model=originals[i%originals.length].clone();
-   traffic.push({model,cruise:7.8+(i*7%13)*.41,id:i});scene.add(model)
+   traffic.push({model,cruise:7.8+(i*7%13)*.41,id:i,w:1.1,depth:2.22,offset:laneOffset});scene.add(model)
   }
+  addScooters()
  }
  // Leave the player's lane open. The car across the junction brakes for the first red.
  const first=lanes.find(l=>l.from.x===0&&l.from.z===0&&l.dz===1);
  const approach=lanes.find(l=>l.to.x===0&&l.to.z===0&&l.dz===1);
+ const outbound=lanes.find(l=>l.to.x===0&&l.to.z===0&&l.dz===-1);
  const cross=lanes.find(l=>l.to.x===0&&l.to.z===0&&l.dx===1);
  const pool=lanes.filter(l=>l!==first&&l!==cross&&!(l.dx===0&&l.from.x===0)&&
   !(l.dz===0&&l.from.z===0&&(l.from.x===0||l.to.x===0)));
  for(const p of traffic){
+  if(p.scooter&&p.id===42){placeTraffic(p,outbound,outbound.len-33);continue}
+  if(p.scooter&&p.id===43){placeTraffic(p,first,19);continue}
+  if(p.scooter&&p.id===44){placeTraffic(p,approach,approach.len-24);continue}
   const l=p.id===0?first:p.id===1?cross:p.id===2?approach:pool.splice((p.id*47+13)%pool.length,1)[0];
   placeTraffic(p,l,p.id===0?19:p.id===1?l.len-17:p.id===2?l.len-29:17+(l.len-34)*((p.id*17)%41)/41)
  }
@@ -3137,14 +3241,14 @@ function resetTraffic(){
 function removeTraffic(p,fling){
  if(p.lane.to.busy===p)p.lane.to.busy=null;
  p.active=false;p.delay=5;
- if(fling)flingCar(p.model,true);
+ if(fling)flingCar(p.model,true,p.scooter);
  else p.model.visible=false
 }
 function restartTraffic(p){
  p.delay=.7;
  const start=floor(Math.random()*lanes.length);
  for(let i=0;i<lanes.length;i++){
-  const l=lanes[(start+i)%lanes.length],d=l.len/2,{x,z}=lanePoint(l,d);
+  const l=lanes[(start+i)%lanes.length],d=l.len/2,{x,z}=lanePoint(l,d,p.offset);
   if(hypot(x-car.x,z-car.z)<160||traffic.some(q=>q.active&&hypot(q.x-x,q.z-z)<17)||
      police.some(q=>hypot(q.x-x,q.z-z)<12))continue;
   placeTraffic(p,l,d);return
@@ -3153,7 +3257,7 @@ function restartTraffic(p){
 function reserveTurn(p){
  const l=p.lane,n=l.to;
  if(n.busy)return false;
- const options=n.exits.filter(e=>e.to!==l.from&&!traffic.some(q=>q.active&&q.lane===e&&q.d<24)&&
+ const options=n.exits.filter(e=>e.to!==l.from&&!traffic.some(q=>q.active&&q.lane===e&&q.d<(p.offset===q.offset?24:16))&&
   !pedestrians.some(w=>!w.fly&&w.path===e.exitStripe));
  if(!options.length)return false;
  const opening=p.id===1&&elapsed<5&&l.dx===1&&n.x===0&&n.z===0;
@@ -3162,8 +3266,8 @@ function reserveTurn(p){
 }
 function startTurn(p){
  const l=p.lane,next=p.reserved;
- const a=lanePoint(l,l.len-turnRadius),b=lanePoint(next,turnRadius);
- const cross=l.dx*next.dz-l.dz*next.dx,r=turnRadius-cross*laneOffset;
+ const a=lanePoint(l,l.len-turnRadius,p.offset),b=lanePoint(next,turnRadius,p.offset);
+ const cross=l.dx*next.dz-l.dz*next.dx,r=turnRadius-cross*p.offset;
  // A right turn follows the near corner, a left turn sweeps around the far side.
  p.turn={next,a,b,x:a.x+l.dx*r,z:a.z+l.dz*r,t:0,len:cross?r*1.62:20};
  p.reserved=null
@@ -3172,8 +3276,8 @@ function steerTraffic(p,dt){
  const l=p.lane,left=l.len-turnRadius-p.d;
  let speed=p.cruise,stop=Infinity;
  if(!p.turn){
-  for(const q of traffic)if(q!==p&&q.active&&q.lane===l&&q.d>p.d)
-   speed=min(speed,max(0,(q.d-p.d-7)*1.4));
+  for(const q of traffic)if(q!==p&&q.active&&q.lane===l&&q.offset===p.offset&&q.d>p.d)
+   speed=min(speed,max(0,(q.d-p.d-(p.scooter?3.8:7))*1.4));
   const gap=l.len-17-p.d;
   if(!p.reserved&&(lightAt(phaseAt(l.stopStripe))!==2||l.to.busy||
      gap<12&&pedestrians.some(w=>!w.fly&&w.path===l.stopStripe))){
@@ -3214,9 +3318,16 @@ function driveTraffic(dt){
   steerTraffic(p,dt);
   const dx=car.x-p.x,dz=car.z-p.z,dist=dx*dx+dz*dz;
   p.model.visible=dist<153*153;
-  if(p.model.visible)seatVehicle(p.model,p.x,p.z,p.a);
+  if(p.model.visible){
+   const lean=p.scooter&&p.turn?-.19*sin(p.turn.t*PI)*(p.lane.dx*p.turn.next.dz-p.lane.dz*p.turn.next.dx):0;
+   seatVehicle(p.model,p.x,p.z,p.a,0,lean)
+  }
   if(dist>54||!carContact(car.x,car.z,car.a,car.truck?1.32:car.armor?1.8:1.015,
-    car.truck?4.26:car.armor?2.96:2.14,p.x,p.z,p.a))continue;
+    car.truck?4.26:car.armor?2.96:2.14,p.x,p.z,p.a,p.w,p.depth))continue;
+  if(p.scooter){
+   if(abs(car.v)>1.3)launch(unseat(p),dx*cos(car.a)+dz*sin(car.a));
+   continue
+  }
   if(car.truck||car.armor)removeTraffic(p,true);
   else{end('撞上行驶车辆');return}
  }
@@ -3281,11 +3392,11 @@ function moveShell(distance){
   shell.position.set(x,ground(x,z)+y,z);shell.visible=true;
   const wallHit=collision(x,z,0,.22,.22);
   const target=police.find(p=>overlap(p.x,p.z,p.a,p.w,p.depth,{x,z,w:.24,d:.24}));
-  const moving=traffic.some(p=>p.active&&overlap(p.x,p.z,p.a,1.1,2.22,{x,z,w:.24,d:.24}));
+  const moving=traffic.some(p=>p.active&&overlap(p.x,p.z,p.a,p.w,p.depth,{x,z,w:.24,d:.24}));
   const direct=(car.plaza?students:pedestrians).some(p=>p.visible&&!p.fly&&abs(p.x-x)<.76&&abs(p.z-z)<.76);
   if(!wallHit&&!target&&!moving&&!direct&&range<87)continue;
   if(!wallHit||wallHit==='停靠车辆'){
-   for(const p of traffic)if(p.active&&hypot(p.x-x,p.z-z)<5.6)removeTraffic(p,false);
+   for(const p of traffic)if(p.active&&!p.scooter&&hypot(p.x-x,p.z-z)<5.6)removeTraffic(p,false);
    for(let i=police.length-1;i>=0;i--){
     const p=police[i];
     if(hypot(p.x-x,p.z-z)>5.6)continue;
@@ -3411,7 +3522,7 @@ function map(){
  }
  crowdLayer(g);
  if(car.plaza)for(const p of students)if(p.visible&&!p.fly)mark(p,1.56,'#fff06a');
- for(const p of traffic)if(p.active)mark(p,1.9,'#7bfff1');
+ for(const p of traffic)if(p.active)mark(p,p.scooter?1.5:1.9,'#7bfff1');
  for(const p of obstacles)if(!p.cleared&&p.w>.4)mark(p,1.8,'#ff6745');
  for(const p of pedestrians)if(!p.fly)mark(p,1.48,'#fff06a');
  for(const p of police){
