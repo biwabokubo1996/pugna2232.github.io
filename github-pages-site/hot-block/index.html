@@ -32,8 +32,18 @@ button:hover{border-color:white}
 #score,#wanted,#speed,#map{position:absolute}
 #score,#wanted{top:max(16px,3.5vh,env(safe-area-inset-top));background:linear-gradient(108deg,#121225ef,#101227a8);padding:10px 19px;border-radius:8px;box-shadow:0 6px 16px #17132b22}
 #score{left:var(--pad);border-left:5px solid #ffdb3b}
-#score.casual small{display:none}
-#score.casual #value{font:900 clamp(13px,1.9vw,28px)/1.3 Arial,sans-serif;color:#ffe175}
+#score.casual small,#score.casual #hits,#tally{display:none}
+#score.casual #value{font:900 14px/1.3 Arial,sans-serif;color:#ffe175;padding-right:23px}
+#score.casual #raceRank{align-items:start;padding-top:10px}
+#score.casual #tally{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:1em;margin-top:4px;font-size:14px;line-height:1.15}
+#tally b{text-align:right;font:900 italic 1.42em/1.12 Arial,sans-serif;font-variant-numeric:tabular-nums}
+#blastLabel,#blastCount{color:#ffb477}
+#result .breakdown{margin-top:6px;font-size:clamp(14px,4vw,21px)}
+@media(max-height:540px),(max-width:640px){
+ #score.casual #value{font-size:10px;padding-right:16px}
+ #score.casual #raceRank{padding-top:5px}
+ #score.casual #tally{font-size:10px;margin-top:2px;column-gap:.7em}
+}
 small{letter-spacing:.15em;font-size:12px;color:#ffdf52}
 #value,#kmh,#chain,#stars,.bonus{font:1000 italic clamp(28px,3.2vw,56px)/1.05 Arial,sans-serif;letter-spacing:-.025em}
 #hits{font-size:13px}
@@ -299,7 +309,10 @@ html[lang="ja"] h1{font-size:min(5.1vw,11vh)}
 </div>
 <dialog id="cityDialog" aria-labelledby="cityTitle"><header><h2 id="cityTitle"></h2><button id="cityClose">×</button></header><div id="cityList"></div></dialog>
 <div id="hud" hidden>
- <section id="score"><small>得分　/　SCORE</small><div id="value"></div><span id="hits"></span><div id="chain"></div><button id="raceRank" aria-label="全球排行榜" title="全球排行榜 (B)"></button></section>
+ <section id="score"><small>得分　/　SCORE</small><div id="value"></div><span id="hits"></span>
+  <div id="tally"><span id="impactLabel"></span><b id="impactCount"></b><span id="blastLabel"></span><b id="blastCount"></b></div>
+  <div id="chain"></div><button id="raceRank" aria-label="全球排行榜" title="全球排行榜 (B)"></button>
+ </section>
  <div id="mirror" hidden></div><section id="wanted"><div id="stars"></div><small id="heat"></small></section>
  <section id="map"><canvas width="320" height="320" id="radar" aria-label="人群热力图，橙色代表密集人群，N 表示北方"></canvas><b id="street"></b><div id="pass"></div></section>
  <div id="speed"><b id="grade" hidden></b><b id="kmh"></b> <span>KM/H</span><div class="nitro"><i id="nitro"></i></div><small id="gear"></small></div>
@@ -1543,14 +1556,14 @@ function launch(p,lateral){
  blip(158+speed*2,38,.16,.22,'triangle');
  rumble=max(rumble,min(1,.36+speed*.019))
 }
-function throwPerson(p,vx,vz,vy,turns,yaw){
+function throwPerson(p,vx,vz,vy,turns,yaw,source){
  p.fly=.001;p.alt=.96;p.groundY=ground(p.x,p.z);p.vy=vy;p.bounces=0;
  p.vy+=.66*sin(p.id*4.13);
  p.air=(p.vy+sqrt(p.vy*p.vy+2*18*.62))/18;
  p.life=Infinity;p.roll=p.tilt=0;p.twist=cos(p.id*5.75)*2.3;
  p.spin=turns*PI/p.air;
  p.vx=vx;p.vz=vz;p.yaw=yaw+sin(p.id*1.92)*.43;p.panic=0;p.planned=null;
- stars(p.x,1.1,p.z,10,0xffb820);award()
+ stars(p.x,1.1,p.z,10,0xffb820);award(source)
 }
 function blastPeople(x,z){
  if(mode!=='play')return;
@@ -1564,7 +1577,7 @@ function blastPeople(x,z){
   }
   const a=hypot(dx,dz)<.001?p.id*2.4:atan2(dx,dz);
   const force=1-d/radius,speed=5+force*14;
-  throwPerson(p,sin(a)*speed,cos(a)*speed,4.4+force*7,1.4+force*1.6,a)
+  throwPerson(p,sin(a)*speed,cos(a)*speed,4.4+force*7,1.4+force*1.6,a,'blast')
  }
 }
 function tumble(p,dt){
@@ -2197,13 +2210,14 @@ let mode='menu',time=0,elapsed=0,points=0,hits=0,combo=0,streak=0,heat=0,record=
 try{record=+localStorage.getItem('hotblock.best')||0;muted=localStorage.getItem('hotblock.muted')==='1'}catch{}
 const levels=[300,700,1300,2100,3200];
 const counts=[0,0,0,0,0];
-let casual=false,armyTimer=0,armyWave=0;
+let casual=false,blastHits=0,armyTimer=0,armyWave=0;
 const casualLabel=()=>say('不计分','Unranked','記録なし');
 function markCasual(){
  casual=true;prevHeat=-1;combo=streak=0;$('bonuses').replaceChildren()
 }
 const notice=t=>{message=t;messageTime=2.5};
-function award(){
+function award(source='impact'){
+ if(source==='blast')blastHits++;
  if(casual||car.armor||car.truck){
   if(!casual)markCasual();
   hits++;countPass();
@@ -2381,7 +2395,7 @@ function reset(){
  casual=car.armor||car.truck;prevHeat=-1;armyTimer=armyWave=0;
  car.plaza=false;
  Object.assign(car,{x:2.45,z:48,a:0,v:0,steer:0,slip:0,boost:100,turbo:false,brake:false,rev:0,spin:0,thrust:0});
- time=elapsed=points=hits=combo=streak=heat=policeTimer=shake=rumble=crashTimer=messageTime=facing=0;
+ time=elapsed=points=hits=blastHits=combo=streak=heat=policeTimer=shake=rumble=crashTimer=messageTime=facing=0;
  sampleTime=-1;$('bonuses').replaceChildren();clearInput();
  for(const p of pedestrians)spawnPerson(p,true);
  populateStart();
@@ -3315,7 +3329,12 @@ function text(id,value){value=tr(value);if($(id).textContent!==String(value))$(i
 let prevHeat=-1;
 function hud(){
  $('score').classList.toggle('casual',casual);
- text('value',casual?casualLabel():String(points).padStart(6,'0'));text('hits',say('撞飞 '+hits+' 人',hits+' hits',hits+' 人'));text('chain',combo>=2?say('连击','Combo','コンボ')+' ×'+combo:'');
+ text('value',casual?casualLabel():String(points).padStart(6,'0'));
+ if(casual){
+  text('impactLabel',say('撞飞','Rammed','衝突'));text('impactCount',hits-blastHits);
+  text('blastLabel',say('炸飞','Blasted','爆発'));text('blastCount',blastHits)
+ }else text('hits',say('撞飞 '+hits+' 人',hits+' hits',hits+' 人'));
+ text('chain',combo>=2?say('连击','Combo','コンボ')+' ×'+combo:'');
  text('pass',passReady()?'◆ 北岸入口':say('累计 ','Total ','累計 ')+gateCount+' / '+gateGoal);
  $('pass').hidden=!inBeijing()||car.plaza;
  $('pass').classList.toggle('ready',passReady());
@@ -3325,7 +3344,7 @@ function hud(){
   $('hud').classList.toggle('plaza',car.plaza);
   $('stars').innerHTML='★'.repeat(heat)+'<span>'+'★'.repeat(5-heat)+'</span>';
   text('heat',['300 分触发追捕','警车追捕中','双车追捕中','警力增援','多车围堵','全城通缉'][heat])
-  if(!heat&&casual)text('heat',say('撞飞 3 人触发追捕','3 hits start a chase','3人で追跡開始'));
+  if(!heat&&casual)text('heat',say('合计 3 人触发追捕','3 hits start a chase','合計3人で追跡開始'));
   if(car.plaza){text('stars','天安门');text('heat',heat?'追捕暂停':'隐藏区域')}
   prevHeat=wanted
  }
@@ -3399,8 +3418,17 @@ function change(m){
  text('again',help?'开始比赛':paused?'继续驾驶':'再来一局');text('bestValue',record);
  if(!home&&!help){
   const best=max(record,points);
-  const title=casual?casualLabel():points+say(' 分',' pts',' 点');
-  $('result').innerHTML='<strong>'+title+'</strong><p>'+say('撞飞 '+hits+' 人　 ·　 通缉 '+heat+' 星　 ·　 最高 '+best+' 分',hits+' hits　·　'+heat+' ★　·　Best '+best,hits+' 人　·　手配度 '+heat+' ★　·　最高 '+best+' 点')+'</p>';hud()
+  if(casual){
+   const direct=hits-blastHits;
+   const total=say('共 '+hits+' 人',hits+' total','合計 '+hits+' 人');
+   const split=say('撞飞 '+direct+' 人　·　炸飞 '+blastHits+' 人','Rammed '+direct+'　·　Blasted '+blastHits,'衝突 '+direct+' 人　·　爆発 '+blastHits+' 人');
+   const details=say('通缉 '+heat+' 星 · 最高 '+best+' 分',heat+' ★ · Best '+best,'手配度 '+heat+' ★ · 最高 '+best+' 点');
+   $('result').innerHTML='<strong>'+total+'</strong><div class="breakdown">'+split+'</div><p>'+casualLabel()+' · '+details+'</p>'
+  }else{
+   const title=points+say(' 分',' pts',' 点');
+   $('result').innerHTML='<strong>'+title+'</strong><p>'+say('撞飞 '+hits+' 人　 ·　 通缉 '+heat+' 星　 ·　 最高 '+best+' 分',hits+' hits　·　'+heat+' ★　·　Best '+best,hits+' 人　·　手配度 '+heat+' ★　·　最高 '+best+' 点')+'</p>'
+  }
+  hud()
  }
  engines()
 }
